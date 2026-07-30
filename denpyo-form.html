@@ -1,0 +1,306 @@
+D<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>警備報告書（伝票）入力｜越前警備株式会社</title>
+<style>
+  :root {
+    --navy: #1F3864;
+    --orange: #E8730C;
+    --bg: #F2F4F8;
+    --line: #C9D2E0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Meiryo", "Hiragino Sans", sans-serif;
+    background: var(--bg);
+    color: #222;
+    padding-bottom: 40px;
+  }
+  header {
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 16px 12px;
+    border-bottom: 4px solid var(--orange);
+  }
+  header h1 { font-size: 20px; letter-spacing: 6px; text-align: center; }
+  header p {
+    text-align: center; font-size: 11px; opacity: .85;
+    margin-top: 4px; letter-spacing: 2px;
+  }
+  main { max-width: 520px; margin: 0 auto; padding: 14px; }
+  .card {
+    background: #fff; border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; margin-bottom: 12px;
+  }
+  .card h2 {
+    font-size: 13px; color: var(--navy);
+    border-left: 5px solid var(--orange); padding-left: 8px; margin-bottom: 10px;
+  }
+  label.fl { display: block; font-size: 12px; font-weight: bold; color: #444; margin: 10px 0 4px; }
+  label.fl:first-of-type { margin-top: 0; }
+  input[type=date], input[type=time], input[type=number], input[type=text], select, textarea {
+    width: 100%; font-size: 16px; padding: 12px 10px;
+    border: 1.5px solid var(--line); border-radius: 8px; background: #FAFBFD;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: 2px solid var(--orange); border-color: var(--orange); background: #fff;
+  }
+  .row { display: flex; gap: 10px; }
+  .row > div { flex: 1; }
+  /* 入力モード切替 */
+  .mode {
+    display: flex; gap: 8px; margin-bottom: 12px;
+  }
+  .mode label {
+    flex: 1; text-align: center; padding: 11px 4px; font-size: 13px; font-weight: bold;
+    border: 2px solid var(--navy); border-radius: 8px; background: #fff; color: var(--navy); cursor: pointer;
+  }
+  .mode input { display: none; }
+  .mode label:has(input:checked) { background: var(--navy); color: #fff; }
+  /* 昼夜切替 */
+  .seg { display: flex; border: 1.5px solid var(--navy); border-radius: 8px; overflow: hidden; }
+  .seg label {
+    flex: 1; text-align: center; padding: 12px 0; font-size: 15px; font-weight: bold;
+    color: var(--navy); background: #fff; cursor: pointer;
+  }
+  .seg input { display: none; }
+  .seg label:has(input:checked) { background: var(--navy); color: #fff; }
+  /* 警備内容チェック（伝票の1〜6と同じ並び） */
+  .naiyou label.cb {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 10px; border: 1.5px solid var(--line); border-radius: 8px;
+    margin-bottom: 8px; font-size: 14px; background: #FAFBFD;
+  }
+  .naiyou input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--orange); }
+  .naiyou label.cb:has(input:checked) { border-color: var(--orange); background: #FDF2E7; }
+  .num { color: var(--navy); font-weight: bold; }
+  .check1 { display: flex; align-items: center; gap: 10px; font-size: 14px; margin-top: 10px; }
+  .check1 input { width: 20px; height: 20px; accent-color: var(--orange); }
+  button.submit {
+    width: 100%; padding: 16px; font-size: 18px; font-weight: bold;
+    color: #fff; background: var(--orange); border: none; border-radius: 10px;
+    letter-spacing: 4px; cursor: pointer;
+  }
+  button.submit:disabled { background: #bbb; }
+  #msg { text-align: center; font-size: 14px; margin-top: 10px; min-height: 20px; }
+  #msg.ok { color: #1a7a2e; font-weight: bold; }
+  #msg.ng { color: #c0392b; font-weight: bold; }
+  .note {
+    font-size: 12px; background: #FDF2E7; border-left: 4px solid var(--orange);
+    padding: 9px 10px; border-radius: 4px; color: #6b4415; margin-bottom: 10px;
+  }
+  .done { text-align: center; padding: 40px 20px; }
+  .done .mark { font-size: 60px; }
+  .done h2 { color: var(--navy); margin: 10px 0; font-size: 20px; border: none; padding: 0; }
+  .done button {
+    margin-top: 20px; padding: 14px 30px; font-size: 16px; font-weight: bold;
+    background: var(--navy); color: #fff; border: none; border-radius: 10px;
+  }
+  .hide { display: none !important; }
+  footer { text-align: center; font-size: 11px; color: #888; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>警　備　報　告　書</h1>
+  <p>越前警備株式会社｜本日はご用命頂きありがとうございました。</p>
+</header>
+
+<main id="formArea">
+  <div class="mode">
+    <label><input type="radio" name="mode" value="self" checked>自分の伝票</label>
+    <label><input type="radio" name="mode" value="paper">紙伝票を代理入力</label>
+  </div>
+
+  <div class="note hide" id="paperNote">
+    紙の伝票を見ながら入力するモードです。伝票番号を入れると二重入力を自動で防ぎます。送信後も日付・契約先・現場名は残るので、同じ現場の続きをそのまま入力できます。
+  </div>
+
+  <form id="f">
+    <div class="card">
+      <h2>基本情報</h2>
+      <label class="fl">実施日</label>
+      <input type="date" id="date" required>
+      <label class="fl">警備員</label>
+      <select id="guard" required><option value="">読み込み中…</option></select>
+      <label class="fl">契約先</label>
+      <select id="client" required><option value="">読み込み中…</option></select>
+      <label class="fl">現場名</label>
+      <input type="text" id="site" placeholder="例：豊岡1丁目 舗装工事" required>
+      <label class="fl">監督署名（任意）</label>
+      <input type="text" id="kantoku" placeholder="例：福井土木">
+      <div id="noWrap" class="hide">
+        <label class="fl">伝票番号（紙の右下の番号）</label>
+        <input type="text" id="denpyoNo" placeholder="例：J182864">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>勤務時間</h2>
+      <label class="fl">勤務区分</label>
+      <div class="seg">
+        <label><input type="radio" name="kubun" value="昼" checked>昼</label>
+        <label><input type="radio" name="kubun" value="夜">夜</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <div><label class="fl">開始</label><input type="time" id="start" required></div>
+        <div><label class="fl">終了</label><input type="time" id="end" required></div>
+      </div>
+      <label class="fl">休憩（分）</label>
+      <select id="rest">
+        <option value="0">0分</option><option value="30">30分</option>
+        <option value="60" selected>60分</option><option value="90">90分</option><option value="120">120分</option>
+      </select>
+    </div>
+
+    <div class="card">
+      <h2>自家用車</h2>
+      <label class="fl">走行距離（km）</label>
+      <input type="number" id="km" min="0" step="0.1" placeholder="例：12.5" inputmode="decimal">
+      <label class="check1"><input type="checkbox" id="ainori">相乗（同乗者はチェック）</label>
+    </div>
+
+    <div class="card naiyou">
+      <h2>警備内容（あてはまるもの全て）</h2>
+      <label class="cb"><input type="checkbox" name="nv" value="1.駐車場出入車両の誘導"><span><span class="num">1.</span> 駐車場出入車両の誘導</span></label>
+      <label class="cb"><input type="checkbox" name="nv" value="2.工事に伴う交互通行の誘導"><span><span class="num">2.</span> 工事に伴う交互通行の誘導</span></label>
+      <label class="cb"><input type="checkbox" name="nv" value="3.幅員減少に伴う車両の誘導"><span><span class="num">3.</span> 幅員減少に伴う車両の誘導</span></label>
+      <label class="cb"><input type="checkbox" name="nv" value="4.現場出入り工事車両の誘導"><span><span class="num">4.</span> 現場出入り工事車両の誘導</span></label>
+      <label class="cb"><input type="checkbox" name="nv" value="5.道路横断者等の保護誘導"><span><span class="num">5.</span> 道路横断者等の保護誘導</span></label>
+      <label class="fl">6. その他・備考（任意）</label>
+      <textarea id="biko" rows="2" placeholder="連絡事項があれば記入"></textarea>
+    </div>
+
+    <button type="submit" class="submit" id="btn">送　信</button>
+    <div id="msg"></div>
+  </form>
+  <footer>越前警備株式会社　TEL 0776-50-1202</footer>
+</main>
+
+<main id="doneArea" style="display:none">
+  <div class="card done">
+    <div class="mark">✅</div>
+    <h2>送信完了しました</h2>
+    <p>本日もお疲れさまでした。<br>ご安全に！</p>
+    <p id="doneInfo" style="margin-top:10px;font-size:13px;color:#555"></p>
+    <button onclick="resetForm(false)">もう1件入力する</button>
+  </div>
+</main>
+
+<script>
+/* ★★ デプロイしたGASウェブアプリのURLをここに貼り付け ★★ */
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzRK12Ip_-MGokgIotA_MQxneimhy0WRMvVpKFAsXrO_tIr_o_mXMloLI5ualsohz5v3A/exec';
+
+const $ = id => document.getElementById(id);
+const mode = () => document.querySelector('input[name=mode]:checked').value;
+
+// 今日の日付を初期値に
+$('date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// モード切替
+document.querySelectorAll('input[name=mode]').forEach(r => {
+  r.addEventListener('change', () => {
+    const paper = mode() === 'paper';
+    $('noWrap').classList.toggle('hide', !paper);
+    $('paperNote').classList.toggle('hide', !paper);
+    $('btn').textContent = paper ? '送信して次の伝票へ' : '送　信';
+    try { localStorage.setItem('denpyo_mode', mode()); } catch (e) {}
+  });
+});
+// 前回のモードを復元
+try {
+  const m = localStorage.getItem('denpyo_mode');
+  if (m) {
+    document.querySelector(`input[name=mode][value="${m}"]`).checked = true;
+    document.querySelector('input[name=mode]:checked').dispatchEvent(new Event('change'));
+  }
+} catch (e) {}
+
+// マスター読み込み
+async function loadMasters() {
+  try {
+    const res = await fetch(GAS_URL + '?action=masters');
+    const d = await res.json();
+    $('guard').innerHTML = '<option value="">選択してください</option>' +
+      d.staff.map(s => `<option value="${s.name}">${s.name}${s.shikaku ? '（' + s.shikaku + '）' : ''}</option>`).join('');
+    $('client').innerHTML = '<option value="">選択してください</option>' +
+      d.clients.map(c => `<option value="${c}">${c}</option>`).join('');
+    try {
+      const last = localStorage.getItem('denpyo_guard');
+      if (last && mode() === 'self') $('guard').value = last;
+    } catch (e) {}
+  } catch (e) {
+    $('msg').className = 'ng';
+    $('msg').textContent = 'マスター読み込みに失敗しました。電波状況を確認して再読み込みしてください。';
+  }
+}
+loadMasters();
+
+// 送信
+$('f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const btn = $('btn'), msg = $('msg');
+  const isPaper = mode() === 'paper';
+  const naiyou = [...document.querySelectorAll('input[name=nv]:checked')].map(x => x.value).join('、');
+  const data = {
+    date: $('date').value,
+    guard: $('guard').value,
+    client: $('client').value,
+    site: $('site').value.trim(),
+    kantoku: $('kantoku').value.trim(),
+    kubun: document.querySelector('input[name=kubun]:checked').value,
+    start: $('start').value,
+    end: $('end').value,
+    rest: $('rest').value,
+    km: $('km').value || 0,
+    ainori: $('ainori').checked,
+    naiyou: naiyou,
+    biko: $('biko').value.trim(),
+    source: isPaper ? '紙' : 'フォーム',
+    denpyoNo: isPaper ? $('denpyoNo').value.trim() : ''
+  };
+  btn.disabled = true;
+  msg.className = ''; msg.textContent = '送信中…';
+  try {
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) });
+    const r = await res.json();
+    if (!r.ok) throw new Error(r.error || '送信エラー');
+
+    if (isPaper) {
+      // 代理入力：日付・契約先・現場名は残して連続入力
+      msg.className = 'ok';
+      msg.textContent = `✅ 登録しました（${data.guard}／実働 ${r.jitsudo}h）`;
+      resetForm(true);
+      $('guard').focus();
+    } else {
+      try { localStorage.setItem('denpyo_guard', data.guard); } catch (e) {}
+      $('doneInfo').textContent = `${data.date}／${data.client}／実働 ${r.jitsudo} 時間`;
+      $('formArea').style.display = 'none';
+      $('doneArea').style.display = 'block';
+      window.scrollTo(0, 0);
+    }
+  } catch (e) {
+    msg.className = 'ng';
+    msg.textContent = '送信に失敗しました：' + e.message;
+  }
+  btn.disabled = false;
+});
+
+/* keepSite=true なら 日付・契約先・現場名・監督署名 を残す（紙の連続入力用） */
+function resetForm(keepSite) {
+  ['start', 'end', 'km', 'biko', 'denpyoNo'].forEach(id => $(id).value = '');
+  if (!keepSite) ['site', 'kantoku'].forEach(id => $(id).value = '');
+  $('ainori').checked = false;
+  document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
+  if (!keepSite) {
+    $('msg').textContent = '';
+    $('doneArea').style.display = 'none';
+    $('formArea').style.display = 'block';
+    window.scrollTo(0, 0);
+  }
+}
+</script>
+</body>
+</html>

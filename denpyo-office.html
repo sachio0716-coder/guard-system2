@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>警備伝票 入力（事務所用）｜越前警備株式会社</title>
+<style>
+  :root { --navy:#1F3864; --orange:#E8730C; --bg:#EEF1F6; --line:#C9D2E0; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:"Meiryo","Hiragino Sans",sans-serif; background:var(--bg); color:#222; font-size:14px; }
+  header { background:var(--navy); color:#fff; padding:10px 20px; display:flex; align-items:center; gap:16px; border-bottom:4px solid var(--orange); }
+  header h1 { font-size:17px; letter-spacing:3px; }
+  header .sub { font-size:12px; opacity:.85; }
+  header .right { margin-left:auto; font-size:12px; }
+  main { max-width:1180px; margin:0 auto; padding:16px; }
+  .grid { display:grid; grid-template-columns:1fr 300px; gap:16px; align-items:start; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+  .card h2 { font-size:13px; color:var(--navy); border-left:5px solid var(--orange); padding-left:8px; margin-bottom:12px; }
+  label.fl { display:block; font-size:11px; font-weight:bold; color:#555; margin-bottom:3px; }
+  input, select, textarea { font-family:inherit; font-size:14px; padding:7px 8px; border:1.5px solid var(--line); border-radius:5px; background:#FAFBFD; width:100%; }
+  input:focus, select:focus, textarea:focus { outline:2px solid var(--orange); border-color:var(--orange); background:#fff; }
+  .head-grid { display:grid; grid-template-columns:130px 1.2fr 1.4fr 130px; gap:10px; }
+  /* 警備員テーブル */
+  table.guards { width:100%; border-collapse:collapse; }
+  table.guards th { background:var(--navy); color:#fff; font-size:11px; padding:6px 4px; font-weight:bold; }
+  table.guards td { padding:4px 3px; border-bottom:1px solid #E5E9F0; }
+  table.guards td.no { text-align:center; font-weight:bold; color:var(--navy); width:26px; }
+  table.guards input, table.guards select { padding:6px 5px; }
+  .tm { text-align:center; letter-spacing:1px; }
+  .cbcell { text-align:center; }
+  .cbcell input { width:18px; height:18px; accent-color:var(--orange); }
+  tr.filled td { background:#FBFDF9; }
+  /* 警備内容 */
+  .naiyou { display:grid; grid-template-columns:1fr 1fr; gap:6px 14px; }
+  .naiyou label { display:flex; align-items:center; gap:7px; font-size:13px; cursor:pointer; }
+  .naiyou input { width:17px; height:17px; accent-color:var(--orange); }
+  /* ボタン */
+  .actions { display:flex; gap:10px; align-items:center; margin-top:4px; }
+  button.primary { flex:1; padding:14px; font-size:17px; font-weight:bold; letter-spacing:3px; color:#fff; background:var(--orange); border:none; border-radius:7px; cursor:pointer; }
+  button.primary:disabled { background:#bbb; cursor:default; }
+  button.ghost { padding:14px 18px; font-size:14px; background:#fff; color:var(--navy); border:1.5px solid var(--navy); border-radius:7px; cursor:pointer; }
+  /* サイド */
+  .side .card { position:sticky; top:16px; }
+  .bignum { text-align:center; padding:14px 8px; background:#FDF2E7; border:2px solid var(--orange); border-radius:8px; }
+  .bignum .lbl { font-size:12px; color:#6b4415; font-weight:bold; }
+  .bignum .val { font-size:30px; font-weight:bold; color:var(--navy); letter-spacing:1px; margin:4px 0; }
+  .bignum .msg { font-size:12px; color:#6b4415; font-weight:bold; line-height:1.6; }
+  .log { font-size:12px; max-height:340px; overflow-y:auto; }
+  .log div { padding:6px 4px; border-bottom:1px dashed #DDE3EC; line-height:1.5; }
+  .log .n { font-weight:bold; color:var(--navy); }
+  #msg { font-size:13px; margin-top:8px; min-height:18px; }
+  #msg.ng { color:#c0392b; font-weight:bold; }
+  #msg.ok { color:#1a7a2e; font-weight:bold; }
+  .hint { font-size:11px; color:#777; margin-top:5px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>警備報告書　入力</h1>
+  <span class="sub">紙の伝票1枚＝この画面1回　／　最大5名</span>
+  <span class="right">越前警備株式会社</span>
+</header>
+
+<main>
+<div class="grid">
+  <div>
+    <div class="card">
+      <h2>伝票の共通情報（紙の上部）</h2>
+      <div class="head-grid">
+        <div><label class="fl">実施日</label><input type="date" id="date"></div>
+        <div><label class="fl">契約先</label><select id="client"><option value="">読み込み中…</option></select></div>
+        <div><label class="fl">現場名</label><input type="text" id="site" placeholder="例：豊岡1丁目 舗装工事"></div>
+        <div><label class="fl">監督署名</label><input type="text" id="kantoku" placeholder="任意"></div>
+      </div>
+      <div class="hint">同じ現場を続けて入力するときは、送信後も実施日・契約先が残ります。</div>
+    </div>
+
+    <div class="card">
+      <h2>警備員（紙に書かれている人を上から順に）</h2>
+      <table class="guards">
+        <thead>
+          <tr>
+            <th></th><th style="width:150px">氏名</th><th style="width:62px">区分</th>
+            <th style="width:74px">開始</th><th style="width:74px">終了</th><th style="width:68px">休憩(分)</th>
+            <th style="width:76px">自家用車km</th><th style="width:50px">相乗</th><th>実働</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="hint">時間は <b>800</b> と打てば 8:00 になります（テンキーでそのまま入力できます）。休憩を空欄にすると0分です。夜勤で日付をまたぐ場合もそのまま入力してください。</div>
+    </div>
+
+    <div class="card">
+      <h2>警備内容・備考（紙の下部）</h2>
+      <div class="naiyou">
+        <label><input type="checkbox" name="nv" value="1.駐車場出入車両の誘導">1. 駐車場出入車両の誘導</label>
+        <label><input type="checkbox" name="nv" value="2.工事に伴う交互通行の誘導">2. 工事に伴う交互通行の誘導</label>
+        <label><input type="checkbox" name="nv" value="3.幅員減少に伴う車両の誘導">3. 幅員減少に伴う車両の誘導</label>
+        <label><input type="checkbox" name="nv" value="4.現場出入り工事車両の誘導">4. 現場出入り工事車両の誘導</label>
+        <label><input type="checkbox" name="nv" value="5.道路横断者等の保護誘導">5. 道路横断者等の保護誘導</label>
+      </div>
+      <div style="margin-top:10px"><label class="fl">6. その他・備考</label><input type="text" id="biko" placeholder="任意"></div>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="btn">登録して次の伝票へ</button>
+      <button class="ghost" id="clear" type="button">全部クリア</button>
+    </div>
+    <div id="msg"></div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <h2>発行された伝票番号</h2>
+      <div class="bignum">
+        <div class="lbl">直前に登録した伝票</div>
+        <div class="val" id="noBig">—</div>
+        <div class="msg">この番号を紙の右上に<br>記入してください</div>
+      </div>
+      <h2 style="margin-top:16px">本日の登録履歴</h2>
+      <div class="log" id="log"><div style="color:#999">まだ登録がありません</div></div>
+    </div>
+  </div>
+</div>
+</main>
+
+<script>
+/* ★★ デプロイしたGASウェブアプリのURLをここに貼り付け ★★ */
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxh6LD2sezZimnsiEp7M9Rq83SaWFyAY47rN00lRw84to2Xo9NMF4Iq0MHDPmL7UNYPeA/exec';
+
+const $ = id => document.getElementById(id);
+const ROWS = 5;
+let staffOptions = '';
+
+$('date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/* 警備員行を作る */
+function buildRows() {
+  let html = '';
+  for (let i = 0; i < ROWS; i++) {
+    html += `<tr id="r${i}">
+      <td class="no">${i + 1}</td>
+      <td><select class="g-name" data-i="${i}">${staffOptions}</select></td>
+      <td><select class="g-kubun"><option>昼</option><option>夜</option></select></td>
+      <td><input class="g-start tm" maxlength="5" placeholder="800"></td>
+      <td><input class="g-end tm" maxlength="5" placeholder="1700"></td>
+      <td><input class="g-rest tm" maxlength="3" placeholder="60"></td>
+      <td><input class="g-km tm" maxlength="6" placeholder=""></td>
+      <td class="cbcell"><input type="checkbox" class="g-ainori"></td>
+      <td class="tm g-out" style="font-weight:bold;color:#1F3864">—</td>
+    </tr>`;
+  }
+  $('rows').innerHTML = html;
+  bindRows();
+}
+
+function bindRows() {
+  document.querySelectorAll('#rows tr').forEach(tr => {
+    const start = tr.querySelector('.g-start'), end = tr.querySelector('.g-end'), rest = tr.querySelector('.g-rest');
+    [start, end].forEach(el => {
+      el.addEventListener('blur', () => { el.value = fixTime(el.value); calcRow(tr); autoKubun(tr); });
+      el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); focusNext(el); } });
+    });
+    rest.addEventListener('blur', () => calcRow(tr));
+    tr.querySelector('.g-name').addEventListener('change', () => markFilled(tr));
+  });
+}
+function markFilled(tr) {
+  tr.classList.toggle('filled', !!tr.querySelector('.g-name').value);
+}
+function focusNext(el) {
+  const all = [...document.querySelectorAll('#rows input, #rows select')];
+  const i = all.indexOf(el);
+  if (i >= 0 && all[i + 1]) all[i + 1].focus();
+}
+/* 800 → 8:00 / 1700 → 17:00 */
+function fixTime(v) {
+  let s = String(v).trim().replace(/[：]/g, ':').replace(/[^\d:]/g, '');
+  if (!s) return '';
+  if (s.includes(':')) {
+    const m = s.match(/^(\d{1,2}):(\d{1,2})$/);
+    return m ? `${('0' + m[1]).slice(-2)}:${('0' + m[2]).slice(-2)}` : v;
+  }
+  if (s.length <= 2) return `${('0' + s).slice(-2)}:00`;
+  const t = ('000' + s).slice(-4);
+  return `${t.slice(0, 2)}:${t.slice(2)}`;
+}
+function toMin(t) { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); }
+function calcRow(tr) {
+  const s = tr.querySelector('.g-start').value, e = tr.querySelector('.g-end').value;
+  const out = tr.querySelector('.g-out');
+  if (!s || !e) { out.textContent = '—'; return; }
+  let a = toMin(s), b = toMin(e);
+  if (b <= a) b += 1440;
+  const h = Math.round((b - a - (Number(tr.querySelector('.g-rest').value) || 0)) / 60 * 100) / 100;
+  out.textContent = h > 0 ? h + 'h' : '⚠';
+  out.style.color = h > 0 ? '#1F3864' : '#c0392b';
+}
+/* 開始が18時以降、または終了が翌朝なら夜勤を提案 */
+function autoKubun(tr) {
+  const s = tr.querySelector('.g-start').value, e = tr.querySelector('.g-end').value;
+  if (!s) return;
+  const night = toMin(s) >= 18 * 60 || (e && toMin(e) <= toMin(s));
+  tr.querySelector('.g-kubun').value = night ? '夜' : '昼';
+}
+
+/* マスター読み込み */
+async function loadMasters() {
+  try {
+    const res = await fetch(GAS_URL + '?action=masters');
+    const d = await res.json();
+    staffOptions = '<option value=""></option>' + d.staff.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+    $('client').innerHTML = '<option value="">選択</option>' + d.clients.map(c => `<option value="${c}">${c}</option>`).join('');
+    buildRows();
+  } catch (e) {
+    $('msg').className = 'ng';
+    $('msg').textContent = 'マスターの読み込みに失敗しました。GAS_URLとデプロイ設定を確認してください。';
+    buildRows();
+  }
+}
+loadMasters();
+
+/* 送信 */
+$('btn').addEventListener('click', async () => {
+  const msg = $('msg'); msg.className = ''; msg.textContent = '';
+  const guards = [];
+  document.querySelectorAll('#rows tr').forEach(tr => {
+    const name = tr.querySelector('.g-name').value;
+    if (!name) return;
+    guards.push({
+      name,
+      kubun: tr.querySelector('.g-kubun').value,
+      start: tr.querySelector('.g-start').value,
+      end: tr.querySelector('.g-end').value,
+      rest: tr.querySelector('.g-rest').value || 0,
+      km: tr.querySelector('.g-km').value || 0,
+      ainori: tr.querySelector('.g-ainori').checked
+    });
+  });
+
+  if (!$('date').value) return fail('実施日を入力してください');
+  if (!$('client').value) return fail('契約先を選んでください');
+  if (!$('site').value.trim()) return fail('現場名を入力してください');
+  if (!guards.length) return fail('警備員を1名以上選んでください');
+  for (const g of guards) {
+    if (!g.start || !g.end) return fail(g.name + ' の開始・終了時刻が未入力です');
+  }
+
+  const data = {
+    date: $('date').value,
+    client: $('client').value,
+    site: $('site').value.trim(),
+    kantoku: $('kantoku').value.trim(),
+    naiyou: [...document.querySelectorAll('input[name=nv]:checked')].map(x => x.value).join('、'),
+    biko: $('biko').value.trim(),
+    guards
+  };
+
+  $('btn').disabled = true; msg.textContent = '登録中…';
+  try {
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) });
+    const r = await res.json();
+    if (!r.ok) throw new Error(r.error || '登録エラー');
+    $('noBig').textContent = r.denpyoNo;
+    addLog(r.denpyoNo, data, r);
+    msg.className = 'ok';
+    msg.textContent = `✅ ${r.denpyoNo} を登録しました（${r.count}名）。この番号を紙の右上に記入してください。`
+      + (r.skipped && r.skipped.length ? `　※登録済のためスキップ：${r.skipped.join('、')}` : '');
+    nextDenpyo();
+  } catch (e) {
+    fail('登録に失敗しました：' + e.message);
+  }
+  $('btn').disabled = false;
+});
+function fail(t) { $('msg').className = 'ng'; $('msg').textContent = '⚠ ' + t; $('btn').disabled = false; }
+
+function addLog(no, data, r) {
+  const log = $('log');
+  if (log.querySelector('div[style]')) log.innerHTML = '';
+  const el = document.createElement('div');
+  el.innerHTML = `<span class="n">${no}</span>　${data.site}<br>${data.client}／${r.names.join('　')}`;
+  log.prepend(el);
+}
+
+/* 次の紙へ：日付・契約先は残す */
+function nextDenpyo() {
+  ['site', 'kantoku', 'biko'].forEach(id => $(id).value = '');
+  document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
+  buildRows();
+  $('site').focus();
+}
+$('clear').addEventListener('click', () => {
+  $('client').value = ''; nextDenpyo(); $('msg').textContent = '';
+});
+</script>
+</body>
+</html>

@@ -72,6 +72,16 @@
         <div><label class="fl">現場名</label><input type="text" id="site" placeholder="例：豊岡1丁目 舗装工事"></div>
         <div><label class="fl">監督署名</label><input type="text" id="kantoku" placeholder="任意"></div>
       </div>
+      <div style="margin-top:10px;display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:end">
+        <div>
+          <label class="fl">伝票番号（追加入力のときだけ）</label>
+          <input type="text" id="denpyoNo" placeholder="空欄でOK">
+        </div>
+        <div class="hint" style="margin:0 0 6px 0">
+          いつもは<b>空欄のまま</b>にしてください（番号は自動で発行されます）。<br>
+          すでに登録した伝票に<b>打ち忘れた人を追加する</b>ときだけ、紙に書いた番号を入れます。
+        </div>
+      </div>
       <div class="hint">同じ現場を続けて入力するときは、送信後も実施日・契約先が残ります。</div>
     </div>
 
@@ -336,6 +346,7 @@ $('btn').addEventListener('click', async () => {
 
   const data = {
     date: $('date').value,
+    denpyoNo: $('denpyoNo').value.trim(),
     client: $('client').value,
     site: $('site').value.trim(),
     kantoku: $('kantoku').value.trim(),
@@ -372,7 +383,7 @@ function addLog(no, data, r) {
 
 /* 次の紙へ：日付・契約先は残す */
 function nextDenpyo() {
-  ['site', 'kantoku', 'biko'].forEach(id => $(id).value = '');
+  ['site', 'kantoku', 'biko', 'denpyoNo'].forEach(id => $(id).value = '');
   document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
   buildRows();
   $('site').focus();

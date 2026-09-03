@@ -82,12 +82,13 @@
           <tr>
             <th></th><th style="width:150px">氏名</th><th style="width:62px">区分</th>
             <th style="width:74px">開始</th><th style="width:74px">終了</th><th style="width:68px">休憩(分)</th>
-            <th style="width:76px">自家用車km</th><th style="width:50px">相乗</th><th>実働</th>
+            <th style="width:76px">自家用車km</th><th style="width:44px">相乗</th><th style="width:44px">振替</th><th>実働</th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
-      <div class="hint">時間は <b>800</b> と打てば 8:00 になります（テンキーでそのまま入力できます）。休憩を空欄にすると0分です。夜勤で日付をまたぐ場合もそのまま入力してください。</div>
+      <div class="hint">時間は <b>800</b> と打てば 8:00 になります（テンキーでそのまま入力できます）。休憩を空欄にすると0分です。夜勤で日付をまたぐ場合もそのまま入力してください。<br>
+      <b>振替</b>＝土日祝に出勤し、代わりに平日に休みを取る場合にチェック。給与の休日割増がなくなります（取引先への請求は変わりません）。</div>
     </div>
 
     <div class="card">
@@ -126,7 +127,7 @@
 
 <script>
 /* ★★ デプロイしたGASウェブアプリのURLをここに貼り付け ★★ */
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbxh6LD2sezZimnsiEp7M9Rq83SaWFyAY47rN00lRw84to2Xo9NMF4Iq0MHDPmL7UNYPeA/exec';
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbyBVNWIVVgTMrKXqHPxAxpuB7iye254MGT4LnC1iye56PKwquTwSvwNJFSosKxdYgQy6Q/exec';
 
 const $ = id => document.getElementById(id);
 const ROWS = 5;
@@ -147,6 +148,7 @@ function buildRows() {
       <td><input class="g-rest tm" maxlength="3" placeholder="60"></td>
       <td><input class="g-km tm" maxlength="6" placeholder=""></td>
       <td class="cbcell"><input type="checkbox" class="g-ainori"></td>
+      <td class="cbcell"><input type="checkbox" class="g-furikae" title="休日出勤の代わりに平日に休みを取る場合はチェック（休日割増なし）"></td>
       <td class="tm g-out" style="font-weight:bold;color:#1F3864">—</td>
     </tr>`;
   }
@@ -206,17 +208,102 @@ function autoKubun(tr) {
 
 /* マスター読み込み */
 async function loadMasters() {
-  try {
-    const res = await fetch(GAS_URL + '?action=masters');
-    const d = await res.json();
-    staffOptions = '<option value=""></option>' + d.staff.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
-    $('client').innerHTML = '<option value="">選択</option>' + d.clients.map(c => `<option value="${c}">${c}</option>`).join('');
-    buildRows();
-  } catch (e) {
-    $('msg').className = 'ng';
-    $('msg').textContent = 'マスターの読み込みに失敗しました。GAS_URLとデプロイ設定を確認してください。';
-    buildRows();
+  const msg = $('msg');
+  msg.className = ''; msg.textContent = 'マスターを読み込んでいます…';
+  $('client').innerHTML = '<option value="">読み込み中…</option>';
+
+  if (!GAS_URL || GAS_URL.indexOf('http') !== 0) {
+    return fatal('GAS_URL が設定されていません',
+      ['このHTMLファイルの上のほうにある GAS_URL に、',
+       'デプロイしたウェブアプリのURL（/exec で終わるもの）を貼り付けてください。']);
   }
+  if (GAS_URL.indexOf('/exec') < 0) {
+    return fatal('GAS_URL の形式が違います',
+      ['末尾が /exec になっていません。いま設定されている値：',
+       GAS_URL.slice(0, 90) + (GAS_URL.length > 90 ? '…' : ''),
+       '「デプロイを管理」に表示される ウェブアプリのURL をコピーしてください。']);
+  }
+
+  let res, text;
+  try {
+    res = await fetch(GAS_URL + '?action=masters&t=' + Date.now());
+    text = await res.text();
+  } catch (e) {
+    return fatal('サーバーに接続できませんでした',
+      ['原因として考えられるもの：',
+       '・インターネットに接続していない',
+       '・GAS_URL が間違っている',
+       '・デプロイの「アクセスできるユーザー」が「全員」になっていない',
+       '（詳細：' + e.message + '）']);
+  }
+
+  // ログイン画面やエラーページが返ってきた場合
+  const head = text.trim().slice(0, 300);
+  if (head.indexOf('<') === 0) {
+    if (/accounts\.google|ログイン|Sign in/i.test(text)) {
+      return fatal('Googleのログイン画面が返ってきました',
+        ['デプロイの「アクセスできるユーザー」が「全員」になっていません。',
+         'Apps Script →「デプロイを管理」→ 鉛筆マーク →',
+         'アクセスできるユーザーを「全員」に変更 → バージョンを「新バージョン」→ デプロイ']);
+    }
+    return fatal('サーバーがエラーを返しました（HTTP ' + res.status + '）',
+      ['スクリプト側でエラーが起きている可能性があります。',
+       'Apps Script の「実行数」画面でエラー内容を確認してください。',
+       '返ってきた内容の先頭：', head.replace(/<[^>]*>/g, ' ').trim().slice(0, 160)]);
+  }
+
+  let d;
+  try {
+    d = JSON.parse(text);
+  } catch (e) {
+    return fatal('サーバーの応答を読み取れませんでした',
+      ['返ってきた内容の先頭：', head.slice(0, 160)]);
+  }
+
+  if (!d.ok) {
+    return fatal('サーバーがエラーを返しました', [d.error || '（内容不明）']);
+  }
+  if (!Array.isArray(d.staff) || !Array.isArray(d.clients)) {
+    return fatal('マスターの形式が想定と違います',
+      ['古いバージョンのコードが動いている可能性があります。',
+       'Apps Script で「デプロイを管理」→ 鉛筆マーク → バージョンを「新バージョン」→ デプロイ',
+       'を行ってください。（応答：' + JSON.stringify(d).slice(0, 120) + '）']);
+  }
+
+  staffOptions = '<option value=""></option>' +
+    d.staff.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
+  $('client').innerHTML = '<option value="">選択</option>' +
+    d.clients.map(c => `<option value="${c}">${c}</option>`).join('');
+  buildRows();
+
+  if (d.staff.length === 0 || d.clients.length === 0) {
+    msg.className = 'ng';
+    msg.innerHTML = '⚠ マスターは読み込めましたが中身が空です（社員 ' + d.staff.length +
+      '名／取引先 ' + d.clients.length + '社）。<br>' +
+      'スプレッドシートのメニュー「伝票システム → ⑧マスター読込チェック」を実行して、' +
+      '有効列（社員マスターH列・取引先マスターN列）に ○ が入っているか確認してください。';
+  } else {
+    msg.className = 'ok';
+    msg.textContent = `✅ 読み込み完了（社員 ${d.staff.length}名／取引先 ${d.clients.length}社）`;
+    setTimeout(() => { if (msg.className === 'ok') { msg.textContent = ''; msg.className = ''; } }, 4000);
+  }
+}
+
+/* 読み込み失敗時の表示 */
+function fatal(title, lines) {
+  const msg = $('msg');
+  msg.className = 'ng';
+  msg.innerHTML = '<div style="border:2px solid #c0392b;background:#FDEAE8;border-radius:6px;padding:12px;margin-top:6px">'
+    + '<div style="font-size:14px;margin-bottom:6px">⚠ ' + title + '</div>'
+    + '<div style="font-weight:normal;color:#333;line-height:1.7;font-size:12px">'
+    + lines.map(l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>')
+    + '</div>'
+    + '<button type="button" id="retry" style="margin-top:10px;padding:8px 16px;font-size:13px;'
+    + 'background:#1F3864;color:#fff;border:none;border-radius:5px;cursor:pointer">もう一度読み込む</button>'
+    + '</div>';
+  const r = document.getElementById('retry');
+  if (r) r.addEventListener('click', loadMasters);
+  buildRows();
 }
 loadMasters();
 
@@ -234,7 +321,8 @@ $('btn').addEventListener('click', async () => {
       end: tr.querySelector('.g-end').value,
       rest: tr.querySelector('.g-rest').value || 0,
       km: tr.querySelector('.g-km').value || 0,
-      ainori: tr.querySelector('.g-ainori').checked
+      ainori: tr.querySelector('.g-ainori').checked,
+      furikae: tr.querySelector('.g-furikae').checked
     });
   });
 

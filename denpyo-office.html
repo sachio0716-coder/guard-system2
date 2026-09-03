@@ -58,7 +58,7 @@
 <header>
   <h1>警備報告書　入力</h1>
   <span class="sub">紙の伝票1枚＝この画面1回　／　最大5名</span>
-  <span class="right">越前警備株式会社</span>
+  <span class="right">越前警備株式会社　<a href="#" id="chgUrl" style="color:#fff;font-size:11px;opacity:.75">接続先を変更</a></span>
 </header>
 
 <main>
@@ -137,8 +137,20 @@
 </main>
 
 <script>
-/* ★★ デプロイしたGASウェブアプリのURLをここに貼り付け ★★ */
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbyBVNWIVVgTMrKXqHPxAxpuB7iye254MGT4LnC1iye56PKwquTwSvwNJFSosKxdYgQy6Q/exec';
+/* ★ URLは画面から登録できます。ここは空のままで構いません ★ */
+const GAS_URL_DEFAULT = '';
+
+/* 保存済みのURLを取り出す（一度登録すればブラウザが覚えます） */
+function getGasUrl() {
+  try {
+    const saved = localStorage.getItem('denpyo_gas_url');
+    if (saved) return saved;
+  } catch (e) {}
+  return GAS_URL_DEFAULT;
+}
+function setGasUrl(u) {
+  try { localStorage.setItem('denpyo_gas_url', u); } catch (e) {}
+}
 
 const $ = id => document.getElementById(id);
 const ROWS = 5;
@@ -251,27 +263,19 @@ async function loadMasters() {
   msg.className = ''; msg.textContent = 'マスターを読み込んでいます…';
   $('client').innerHTML = '<option value="">読み込み中…</option>';
 
-  if (!GAS_URL || GAS_URL.indexOf('http') !== 0) {
-    return fatal('GAS_URL が設定されていません',
-      ['このHTMLファイルの上のほうにある GAS_URL に、',
-       'デプロイしたウェブアプリのURL（/exec で終わるもの）を貼り付けてください。']);
-  }
-  if (GAS_URL.indexOf('/exec') < 0) {
-    return fatal('GAS_URL の形式が違います',
-      ['末尾が /exec になっていません。いま設定されている値：',
-       GAS_URL.slice(0, 90) + (GAS_URL.length > 90 ? '…' : ''),
-       '「デプロイを管理」に表示される ウェブアプリのURL をコピーしてください。']);
-  }
+  const url = getGasUrl();
+  if (!url || url.indexOf('http') !== 0) return askUrl('');
+  if (url.indexOf('/exec') < 0) return askUrl(url, '末尾が /exec になっていません。');
 
   let res, text;
   try {
-    res = await fetch(GAS_URL + '?action=masters&t=' + Date.now());
+    res = await fetch(url + '?action=masters&t=' + Date.now());
     text = await res.text();
   } catch (e) {
     return fatal('サーバーに接続できませんでした',
       ['原因として考えられるもの：',
        '・インターネットに接続していない',
-       '・GAS_URL が間違っている',
+       '・登録した接続先URLが間違っている（右上の「接続先を変更」から直せます）',
        '・デプロイの「アクセスできるユーザー」が「全員」になっていない',
        '（詳細：' + e.message + '）']);
   }
@@ -328,6 +332,43 @@ async function loadMasters() {
   }
 }
 
+/* URLの登録画面 */
+function askUrl(current, why) {
+  const msg = $('msg');
+  msg.className = '';
+  msg.innerHTML =
+    '<div style="border:2px solid #E8730C;background:#FDF2E7;border-radius:8px;padding:16px;margin-top:8px">'
+    + '<div style="font-size:15px;font-weight:bold;color:#1F3864;margin-bottom:8px">'
+    + '接続先の登録（初回だけ）</div>'
+    + (why ? '<div style="color:#c0392b;font-weight:bold;margin-bottom:8px">' + why + '</div>' : '')
+    + '<div style="font-weight:normal;color:#333;line-height:1.8;font-size:13px;margin-bottom:10px">'
+    + 'スプレッドシートの <b>拡張機能 → Apps Script → デプロイ → デプロイを管理</b> を開き、<br>'
+    + '<b>ウェブアプリのURL</b>（末尾が /exec）をコピーして、下の欄に貼り付けてください。<br>'
+    + '<span style="color:#666">一度登録すれば、このパソコンのブラウザが覚えます。'
+    + '次からHTMLを差し替えても登録し直す必要はありません。</span></div>'
+    + '<input type="text" id="urlInput" placeholder="https://script.google.com/macros/s/.../exec" '
+    + 'style="width:100%;font-size:13px;padding:10px;border:1.5px solid #C9D2E0;border-radius:5px" '
+    + 'value="' + (current || '').replace(/"/g, '&quot;') + '">'
+    + '<button type="button" id="urlSave" style="margin-top:10px;padding:10px 24px;font-size:14px;'
+    + 'font-weight:bold;background:#E8730C;color:#fff;border:none;border-radius:5px;cursor:pointer">'
+    + '登録して接続</button>'
+    + '</div>';
+  const btn = document.getElementById('urlSave');
+  const inp = document.getElementById('urlInput');
+  const go = () => {
+    const u = inp.value.trim();
+    if (u.indexOf('http') !== 0) { alert('URLは https:// から始まります。'); return; }
+    if (u.indexOf('/exec') < 0) {
+      if (!confirm('末尾が /exec ではありません。このまま試しますか？')) return;
+    }
+    setGasUrl(u);
+    loadMasters();
+  };
+  if (btn) btn.addEventListener('click', go);
+  if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  buildRows();
+}
+
 /* 読み込み失敗時の表示 */
 function fatal(title, lines) {
   const msg = $('msg');
@@ -344,6 +385,10 @@ function fatal(title, lines) {
   if (r) r.addEventListener('click', loadMasters);
   buildRows();
 }
+document.getElementById('chgUrl').addEventListener('click', e => {
+  e.preventDefault();
+  askUrl(getGasUrl());
+});
 loadMasters();
 
 /* 送信 */
@@ -389,7 +434,7 @@ $('btn').addEventListener('click', async () => {
 
   $('btn').disabled = true; msg.textContent = '登録中…';
   try {
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(data) });
+    const res = await fetch(getGasUrl(), { method: 'POST', body: JSON.stringify(data) });
     const r = await res.json();
     if (!r.ok) throw new Error(r.error || '登録エラー');
     $('noBig').textContent = r.denpyoNo;

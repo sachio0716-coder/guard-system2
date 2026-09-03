@@ -67,7 +67,8 @@
     <div class="card">
       <h2>伝票の共通情報（紙の上部）</h2>
       <div class="head-grid">
-        <div><label class="fl">実施日</label><input type="date" id="date"></div>
+        <div><label class="fl">実施日</label><input type="date" id="date">
+          <div id="dateNote" style="font-size:11px;margin-top:3px;min-height:14px"></div></div>
         <div><label class="fl">契約先</label><select id="client"><option value="">読み込み中…</option></select></div>
         <div><label class="fl">現場名</label><input type="text" id="site" placeholder="例：豊岡1丁目 舗装工事"></div>
         <div><label class="fl">監督署名</label><input type="text" id="kantoku" placeholder="任意"></div>
@@ -137,13 +138,41 @@
 
 <script>
 /* ★★ デプロイしたGASウェブアプリのURLをここに貼り付け ★★ */
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbyBVNWIVVgTMrKXqHPxAxpuB7iye254MGT4LnC1iye56PKwquTwSvwNJFSosKxdYgQy6Q/exec';
+const GAS_URL = 'ここにGASのURLを貼り付け';
 
 const $ = id => document.getElementById(id);
 const ROWS = 5;
 let staffOptions = '';
 
 $('date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+/* 実施日の妥当性を見た目でも知らせる */
+function dateDiffDays(ymd) {
+  const p = ymd.split('-');
+  const d = new Date(+p[0], +p[1] - 1, +p[2]);
+  const t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((d - t) / 86400000);
+}
+function checkDate() {
+  const el = $('date'), note = $('dateNote');
+  if (!el.value) { note.textContent = ''; el.style.background = '#FAFBFD'; return; }
+  const diff = dateDiffDays(el.value);
+  const w = ['日', '月', '火', '水', '木', '金', '土'][
+    new Date(+el.value.slice(0, 4), +el.value.slice(5, 7) - 1, +el.value.slice(8, 10)).getDay()];
+  if (diff > 0) {
+    el.style.background = '#FDEAE8';
+    note.innerHTML = '<span style="color:#c0392b;font-weight:bold">⚠ 未来の日付です（' + w + '曜）</span>';
+  } else if (diff < -45) {
+    el.style.background = '#FDEAE8';
+    note.innerHTML = '<span style="color:#c0392b;font-weight:bold">⚠ ' + (-diff) + '日前の日付です（' + w + '曜）</span>';
+  } else {
+    el.style.background = '#FAFBFD';
+    note.innerHTML = '<span style="color:#666">' + w + '曜日'
+      + (diff === 0 ? '（今日）' : '（' + (-diff) + '日前）') + '</span>';
+  }
+}
+$('date').addEventListener('change', checkDate);
+checkDate();
 
 /* 警備員行を作る */
 function buildRows() {
@@ -337,6 +366,9 @@ $('btn').addEventListener('click', async () => {
   });
 
   if (!$('date').value) return fail('実施日を入力してください');
+  const dd = dateDiffDays($('date').value);
+  if (dd > 0 && !confirm('実施日が未来の日付（' + $('date').value + '）になっています。\nこのまま登録しますか？')) return;
+  if (dd < -45 && !confirm('実施日が ' + (-dd) + '日前（' + $('date').value + '）になっています。\nこのまま登録しますか？')) return;
   if (!$('client').value) return fail('契約先を選んでください');
   if (!$('site').value.trim()) return fail('現場名を入力してください');
   if (!guards.length) return fail('警備員を1名以上選んでください');

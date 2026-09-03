@@ -313,6 +313,7 @@ async function loadMasters() {
        'を行ってください。（応答：' + JSON.stringify(d).slice(0, 120) + '）']);
   }
 
+  closeOverlay();
   staffOptions = '<option value=""></option>' +
     d.staff.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
   $('client').innerHTML = '<option value="">選択</option>' +
@@ -332,57 +333,80 @@ async function loadMasters() {
   }
 }
 
+/* 画面中央に出す共通のパネル */
+function showOverlay(html) {
+  closeOverlay();
+  const ov = document.createElement('div');
+  ov.id = 'ovl';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(20,30,50,.6);z-index:9999;'
+    + 'display:flex;align-items:flex-start;justify-content:center;padding:60px 16px;overflow-y:auto';
+  ov.innerHTML = '<div style="background:#fff;border-radius:10px;max-width:560px;width:100%;'
+    + 'box-shadow:0 12px 40px rgba(0,0,0,.3);overflow:hidden">' + html + '</div>';
+  document.body.appendChild(ov);
+}
+function closeOverlay() {
+  const o = document.getElementById('ovl');
+  if (o) o.remove();
+}
+
 /* URLの登録画面 */
 function askUrl(current, why) {
-  const msg = $('msg');
-  msg.className = '';
-  msg.innerHTML =
-    '<div style="border:2px solid #E8730C;background:#FDF2E7;border-radius:8px;padding:16px;margin-top:8px">'
-    + '<div style="font-size:15px;font-weight:bold;color:#1F3864;margin-bottom:8px">'
-    + '接続先の登録（初回だけ）</div>'
-    + (why ? '<div style="color:#c0392b;font-weight:bold;margin-bottom:8px">' + why + '</div>' : '')
-    + '<div style="font-weight:normal;color:#333;line-height:1.8;font-size:13px;margin-bottom:10px">'
-    + 'スプレッドシートの <b>拡張機能 → Apps Script → デプロイ → デプロイを管理</b> を開き、<br>'
-    + '<b>ウェブアプリのURL</b>（末尾が /exec）をコピーして、下の欄に貼り付けてください。<br>'
-    + '<span style="color:#666">一度登録すれば、このパソコンのブラウザが覚えます。'
-    + '次からHTMLを差し替えても登録し直す必要はありません。</span></div>'
+  showOverlay(
+    '<div style="background:#1F3864;color:#fff;padding:14px 20px;font-size:16px;font-weight:bold">'
+    + '接続先の登録</div>'
+    + '<div style="padding:20px">'
+    + (why ? '<div style="color:#c0392b;font-weight:bold;margin-bottom:10px">⚠ ' + why + '</div>' : '')
+    + '<div style="line-height:1.9;font-size:13px;color:#333;margin-bottom:14px">'
+    + 'スプレッドシートの<br>'
+    + '<b>拡張機能 → Apps Script → デプロイ → デプロイを管理</b><br>'
+    + 'を開き、<b>ウェブアプリのURL</b>（末尾が /exec）をコピーして、<br>'
+    + '下の欄に貼り付けてください。<br><br>'
+    + '<span style="color:#666;font-size:12px">一度登録すれば、このパソコンのブラウザが覚えます。'
+    + '次からHTMLを差し替えても、登録し直す必要はありません。</span></div>'
     + '<input type="text" id="urlInput" placeholder="https://script.google.com/macros/s/.../exec" '
-    + 'style="width:100%;font-size:13px;padding:10px;border:1.5px solid #C9D2E0;border-radius:5px" '
-    + 'value="' + (current || '').replace(/"/g, '&quot;') + '">'
-    + '<button type="button" id="urlSave" style="margin-top:10px;padding:10px 24px;font-size:14px;'
-    + 'font-weight:bold;background:#E8730C;color:#fff;border:none;border-radius:5px;cursor:pointer">'
-    + '登録して接続</button>'
-    + '</div>';
-  const btn = document.getElementById('urlSave');
+    + 'style="width:100%;font-size:13px;padding:12px;border:2px solid #C9D2E0;border-radius:6px;'
+    + 'box-sizing:border-box" value="' + (current || '').replace(/"/g, '&quot;') + '">'
+    + '<div style="display:flex;gap:10px;margin-top:14px">'
+    + '<button type="button" id="urlSave" style="flex:1;padding:13px;font-size:15px;font-weight:bold;'
+    + 'background:#E8730C;color:#fff;border:none;border-radius:6px;cursor:pointer">登録して接続</button>'
+    + '<button type="button" id="urlCancel" style="padding:13px 20px;font-size:14px;'
+    + 'background:#fff;color:#1F3864;border:1.5px solid #1F3864;border-radius:6px;cursor:pointer">閉じる</button>'
+    + '</div></div>');
+
   const inp = document.getElementById('urlInput');
   const go = () => {
     const u = inp.value.trim();
     if (u.indexOf('http') !== 0) { alert('URLは https:// から始まります。'); return; }
-    if (u.indexOf('/exec') < 0) {
-      if (!confirm('末尾が /exec ではありません。このまま試しますか？')) return;
-    }
+    if (u.indexOf('/exec') < 0 && !confirm('末尾が /exec ではありません。このまま試しますか？')) return;
     setGasUrl(u);
+    closeOverlay();
     loadMasters();
   };
-  if (btn) btn.addEventListener('click', go);
-  if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  document.getElementById('urlSave').addEventListener('click', go);
+  document.getElementById('urlCancel').addEventListener('click', closeOverlay);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  inp.focus();
   buildRows();
 }
 
 /* 読み込み失敗時の表示 */
 function fatal(title, lines) {
-  const msg = $('msg');
-  msg.className = 'ng';
-  msg.innerHTML = '<div style="border:2px solid #c0392b;background:#FDEAE8;border-radius:6px;padding:12px;margin-top:6px">'
-    + '<div style="font-size:14px;margin-bottom:6px">⚠ ' + title + '</div>'
-    + '<div style="font-weight:normal;color:#333;line-height:1.7;font-size:12px">'
-    + lines.map(l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>')
+  showOverlay(
+    '<div style="background:#c0392b;color:#fff;padding:14px 20px;font-size:16px;font-weight:bold">'
+    + '⚠ ' + title + '</div>'
+    + '<div style="padding:20px">'
+    + '<div style="line-height:1.9;font-size:13px;color:#333">'
+    + lines.map(l => String(l).replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>')
     + '</div>'
-    + '<button type="button" id="retry" style="margin-top:10px;padding:8px 16px;font-size:13px;'
-    + 'background:#1F3864;color:#fff;border:none;border-radius:5px;cursor:pointer">もう一度読み込む</button>'
-    + '</div>';
-  const r = document.getElementById('retry');
-  if (r) r.addEventListener('click', loadMasters);
+    + '<div style="display:flex;gap:10px;margin-top:16px">'
+    + '<button type="button" id="retry" style="flex:1;padding:13px;font-size:15px;font-weight:bold;'
+    + 'background:#1F3864;color:#fff;border:none;border-radius:6px;cursor:pointer">もう一度読み込む</button>'
+    + '<button type="button" id="toUrl" style="padding:13px 20px;font-size:14px;'
+    + 'background:#fff;color:#1F3864;border:1.5px solid #1F3864;border-radius:6px;cursor:pointer">'
+    + '接続先を変更</button>'
+    + '</div></div>');
+  document.getElementById('retry').addEventListener('click', () => { closeOverlay(); loadMasters(); });
+  document.getElementById('toUrl').addEventListener('click', () => askUrl(getGasUrl()));
   buildRows();
 }
 document.getElementById('chgUrl').addEventListener('click', e => {

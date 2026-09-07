@@ -70,8 +70,15 @@
         <div><label class="fl">実施日</label><input type="date" id="date">
           <div id="dateNote" style="font-size:11px;margin-top:3px;min-height:14px"></div></div>
         <div><label class="fl">契約先</label><select id="client"><option value="">読み込み中…</option></select></div>
-        <div><label class="fl">現場名</label><input type="text" id="site" placeholder="例：豊岡1丁目 舗装工事"></div>
+        <div><label class="fl">現場名</label>
+          <input type="text" id="site" list="siteList" placeholder="例：豊岡1丁目 舗装工事" autocomplete="off">
+          <datalist id="siteList"></datalist></div>
         <div><label class="fl">監督署名</label><input type="text" id="kantoku" placeholder="任意"></div>
+      </div>
+      <div style="margin-top:10px">
+        <label class="fl">契約（この日に有効な契約から選びます）</label>
+        <select id="keiyaku"><option value="">— 契約を選ばない —</option></select>
+        <div id="keiyakuInfo" class="hint" style="margin-top:4px"></div>
       </div>
       <div style="margin-top:10px;display:grid;grid-template-columns:200px 1fr;gap:10px;align-items:end">
         <div>
@@ -83,7 +90,13 @@
           すでに登録した伝票に<b>打ち忘れた人を追加する</b>ときだけ、紙に書いた番号を入れます。
         </div>
       </div>
-      <div class="hint">同じ現場を続けて入力するときは、送信後も実施日・契約先が残ります。</div>
+      <div id="carry" class="hide" style="margin-top:8px;padding:8px 10px;background:#E8F4EA;
+           border-left:4px solid #1A7A2E;border-radius:4px;font-size:12px;color:#1a5c28">
+        前の伝票から <b>契約・現場名・監督署名・警備内容</b> を引き継いでいます。
+        <a href="#" id="clearSite" style="color:#1A7A2E;font-weight:bold">別の現場にする</a>
+      </div>
+      <div class="hint">同じ現場が続くときは、氏名と時間だけ入れて登録できます。
+        現場名の欄をクリックすると、その取引先で過去に使った現場名が候補に出ます。</div>
     </div>
 
     <div class="card">
@@ -110,8 +123,9 @@
         <label><input type="checkbox" name="nv" value="3.幅員減少に伴う車両の誘導">3. 幅員減少に伴う車両の誘導</label>
         <label><input type="checkbox" name="nv" value="4.現場出入り工事車両の誘導">4. 現場出入り工事車両の誘導</label>
         <label><input type="checkbox" name="nv" value="5.道路横断者等の保護誘導">5. 道路横断者等の保護誘導</label>
+        <label><input type="checkbox" name="nv" value="6.通行止めによる車両誘導">6. 通行止めによる車両誘導</label>
       </div>
-      <div style="margin-top:10px"><label class="fl">6. その他・備考</label><input type="text" id="biko" placeholder="任意"></div>
+      <div style="margin-top:10px"><label class="fl">その他・備考</label><input type="text" id="biko" placeholder="任意"></div>
     </div>
 
     <div class="actions">
@@ -155,6 +169,44 @@ function setGasUrl(u) {
 const $ = id => document.getElementById(id);
 const ROWS = 5;
 let staffOptions = '';
+let siteHistory = {};
+let contracts = [];
+let staffShikaku = {};
+
+/* 契約先と実施日に合う契約だけを選択肢に出す */
+function updateKeiyakuList() {
+  const c = $('client').value, d = $('date').value;
+  const list = contracts.filter(k =>
+    k.client === c && (!k.start || k.start <= d) && (!k.end || d <= k.end));
+  $('keiyaku').innerHTML = '<option value="">— 契約を選ばない —</option>'
+    + list.map(k => `<option value="${k.no}">${k.no}　${k.site || '(現場名なし)'}</option>`).join('');
+  if (list.length === 1) $('keiyaku').value = list[0].no;
+  showKeiyakuInfo();
+}
+function currentKeiyaku() {
+  return contracts.find(k => k.no === $('keiyaku').value) || null;
+}
+function showKeiyakuInfo() {
+  const k = currentKeiyaku(), el = $('keiyakuInfo');
+  if (!k) {
+    const c = $('client').value, d = $('date').value;
+    const any = contracts.some(k2 => k2.client === c);
+    el.innerHTML = (c && d && any)
+      ? '<span style="color:#c0392b">⚠ この日に有効な契約が見つかりません。期間を確認してください。</span>'
+      : '契約を選ぶと現場名が自動で入り、人数・資格の確認ができます。';
+    return;
+  }
+  el.innerHTML = `期間 ${k.start}〜${k.end}　／　必要人数 ${k.ninzu || '—'}名　／　資格要件 ${k.shikaku}`
+    + (k.biko ? `　／　${k.biko}` : '');
+  if (k.site && !$('site').value) $('site').value = k.site;
+}
+
+/* 選んだ取引先で過去に使った現場名を候補に出す */
+function updateSiteList() {
+  const c = $('client').value;
+  const list = (siteHistory[c] || []);
+  $('siteList').innerHTML = list.map(x => `<option value="${x.replace(/"/g, '&quot;')}">`).join('');
+}
 
 $('date').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
@@ -183,8 +235,19 @@ function checkDate() {
       + (diff === 0 ? '（今日）' : '（' + (-diff) + '日前）') + '</span>';
   }
 }
-$('date').addEventListener('change', checkDate);
+$('date').addEventListener('change', () => { checkDate(); updateKeiyakuList(); });
 checkDate();
+$('client').addEventListener('change', () => { updateSiteList(); updateKeiyakuList(); });
+$('keiyaku').addEventListener('change', showKeiyakuInfo);
+$('clearSite').addEventListener('click', e => {
+  e.preventDefault();
+  ['site', 'kantoku'].forEach(id => $(id).value = '');
+  document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
+  $('keiyaku').value = '';
+  showKeiyakuInfo();
+  $('carry').classList.add('hide');
+  $('site').focus();
+});
 
 /* 警備員行を作る */
 function buildRows() {
@@ -318,6 +381,12 @@ async function loadMasters() {
     d.staff.map(s => `<option value="${s.name}">${s.name}</option>`).join('');
   $('client').innerHTML = '<option value="">選択</option>' +
     d.clients.map(c => `<option value="${c}">${c}</option>`).join('');
+  siteHistory = d.sites || {};
+  contracts = d.contracts || [];
+  staffShikaku = {};
+  d.staff.forEach(s => { staffShikaku[s.name] = s.shikaku || ''; });
+  updateSiteList();
+  updateKeiyakuList();
   buildRows();
 
   if (d.staff.length === 0 || d.clients.length === 0) {
@@ -445,9 +514,26 @@ $('btn').addEventListener('click', async () => {
     if (!g.start || !g.end) return fail(g.name + ' の開始・終了時刻が未入力です');
   }
 
+  // 契約条件との照合（登録前に知らせる）
+  const k = currentKeiyaku();
+  if (k) {
+    const warn = [];
+    if (k.ninzu && guards.length < k.ninzu) {
+      warn.push(`契約は ${k.ninzu}名以上ですが、${guards.length}名しか入力されていません。`);
+    }
+    if (k.shikaku === '2級必須') {
+      const has = guards.some(g => (staffShikaku[g.name] || '').indexOf('2級') >= 0
+        || (staffShikaku[g.name] || '').indexOf('1級') >= 0);
+      if (!has) warn.push('契約は「2級必須」ですが、検定合格者が1名も入っていません。');
+    }
+    if (warn.length && !confirm('⚠ 契約の条件と合っていません\n\n・'
+      + warn.join('\n・') + '\n\nこのまま登録しますか？')) return;
+  }
+
   const data = {
     date: $('date').value,
     denpyoNo: $('denpyoNo').value.trim(),
+    keiyakuNo: $('keiyaku').value,
     client: $('client').value,
     site: $('site').value.trim(),
     kantoku: $('kantoku').value.trim(),
@@ -458,39 +544,97 @@ $('btn').addEventListener('click', async () => {
 
   $('btn').disabled = true; msg.textContent = '登録中…';
   try {
-    const res = await fetch(getGasUrl(), { method: 'POST', body: JSON.stringify(data) });
-    const r = await res.json();
+    // 読み込みと同じGET通信で送る（POSTは応答がHTMLに差し替えられることがあるため）
+    const q = getGasUrl() + '?action=register&t=' + Date.now()
+      + '&payload=' + encodeURIComponent(JSON.stringify(data));
+    const res = await fetch(q);
+    const text = await res.text();
+    let r;
+    try {
+      r = JSON.parse(text);
+    } catch (pe) {
+      return unclear(data, 'サーバーの応答を読み取れませんでした', text.slice(0, 150));
+    }
     if (!r.ok) throw new Error(r.error || '登録エラー');
+    if (!r.denpyoNo) {
+      return unclear(data, '登録の結果が確認できませんでした', JSON.stringify(r).slice(0, 150));
+    }
+
+    // 表示用の値は欠けていても止まらないようにする
+    const names = Array.isArray(r.names) && r.names.length
+      ? r.names : data.guards.map(g => g.name);
+    const skipped = Array.isArray(r.skipped) ? r.skipped : [];
+
     $('noBig').textContent = r.denpyoNo;
-    addLog(r.denpyoNo, data, r);
     msg.className = 'ok';
-    msg.textContent = `✅ ${r.denpyoNo} を登録しました（${r.count}名）。この番号を紙の右上に記入してください。`
-      + (r.skipped && r.skipped.length ? `　※登録済のためスキップ：${r.skipped.join('、')}` : '');
+    if (r.alreadyDone) {
+      msg.textContent = `✅ この伝票はすでに登録されています（${r.denpyoNo}）。`
+        + '二重登録にはなっていません。この番号を紙の右上に記入してください。';
+    } else {
+      addLog(r.denpyoNo, data, names);
+      msg.textContent = `✅ ${r.denpyoNo} を登録しました（${r.count || names.length}名）。`
+        + 'この番号を紙の右上に記入してください。'
+        + (skipped.length ? `　※すでに登録済：${skipped.join('、')}` : '');
+    }
     nextDenpyo();
   } catch (e) {
-    fail('登録に失敗しました：' + e.message);
+    fail('登録に失敗しました', [e.message,
+      '',
+      '⚠ 通信が途中で切れた場合、登録は成功していることがあります。',
+      '伝票データシートを確認し、二重登録になっていないか見てください。']);
   }
   $('btn').disabled = false;
 });
-function fail(t) { $('msg').className = 'ng'; $('msg').textContent = '⚠ ' + t; $('btn').disabled = false; }
+function fail(t, lines) {
+  $('btn').disabled = false;
+  if (lines) { fatal(t, lines); return; }
+  $('msg').className = 'ng';
+  $('msg').textContent = '⚠ ' + t;
+}
 
-function addLog(no, data, r) {
+/* 登録できたか判断できないとき */
+function unclear(data, title, detail) {
+  $('btn').disabled = false;
+  fatal(title, [
+    'サーバーは応答しましたが、内容が想定と違いました。',
+    '',
+    '⚠ 登録は成功している可能性があります。',
+    '「伝票データ」シートの一番下を見て、',
+    data.date + '／' + data.site + ' の行が入っているか確認してください。',
+    '・入っている → そのままで大丈夫です。番号を紙に書いてください',
+    '・入っていない → もう一度「登録して次の伝票へ」を押してください',
+    '・2回入っている → 片方の行を削除してください',
+    '',
+    '（応答の内容：' + detail + '）'
+  ]);
+}
+
+function addLog(no, data, names) {
   const log = $('log');
   if (log.querySelector('div[style]')) log.innerHTML = '';
   const el = document.createElement('div');
-  el.innerHTML = `<span class="n">${no}</span>　${data.site}<br>${data.client}／${r.names.join('　')}`;
+  el.innerHTML = `<span class="n">${no}</span>　${data.site}<br>${data.client}／${(names || []).join('　')}`;
   log.prepend(el);
 }
 
 /* 次の紙へ：日付・契約先は残す */
+/* 次の伝票へ：現場名・監督署名・警備内容は引き継ぐ（同じ現場が続くことが多いため） */
 function nextDenpyo() {
-  ['site', 'kantoku', 'biko', 'denpyoNo'].forEach(id => $(id).value = '');
-  document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
+  ['biko', 'denpyoNo'].forEach(id => $(id).value = '');
   buildRows();
-  $('site').focus();
+  if ($('site').value) $('carry').classList.remove('hide');
+  const first = document.querySelector('#rows .g-name');
+  if (first) first.focus();
 }
 $('clear').addEventListener('click', () => {
-  $('client').value = ''; nextDenpyo(); $('msg').textContent = '';
+  ['site', 'kantoku', 'biko', 'denpyoNo'].forEach(id => $(id).value = '');
+  document.querySelectorAll('input[name=nv]').forEach(x => x.checked = false);
+  $('client').value = '';
+  $('carry').classList.add('hide');
+  updateSiteList();
+  updateKeiyakuList();
+  buildRows();
+  $('msg').textContent = '';
 });
 </script>
 </body>

@@ -146,6 +146,7 @@
         <button class="btn b-bs" data-type="休憩開始">休憩開始</button>
         <button class="btn b-be" data-type="休憩終了">休憩終了</button>
       </div>
+      <div class="small breakNote hidden" style="margin-top:10px">☕ 休憩の打刻は不要です（6時間を超えた日は自動で60分差し引きます）</div>
       <div class="msg" id="mainMsg"></div>
       <div class="small" id="gpsInfo" style="margin-top:8px"></div>
     </div>
@@ -223,6 +224,7 @@
         <button class="btn b-bs" data-ktype="休憩開始">休憩開始</button>
         <button class="btn b-be" data-ktype="休憩終了">休憩終了</button>
       </div>
+      <div class="small breakNote hidden" style="margin-top:10px">☕ 休憩の打刻は不要です</div>
       <div class="msg" id="kPunchMsg"></div>
       <button class="btn b-sub" id="kPunchBack">← やめる</button>
     </div>
@@ -237,7 +239,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.1（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.3（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -298,20 +300,30 @@
     const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('通信がタイムアウトしました。電波を確認してもう一度')), ms); });
     try { return await Promise.race([promise, timeout]); } finally { clearTimeout(t); }
   }
-  async function apiGet(action) {
-    const res = await withTimeout(fetch(API_URL + '?action=' + encodeURIComponent(action)), 20000);
-    return res.json();
+  // 応答をJSONとして読む。読めなければ中身の先頭を見せる（原因調査用）
+  async function readJson(res) {
+    const text = await res.text();
+    try { return JSON.parse(text); } catch (e) {
+      const head = text.replace(/\s+/g, ' ').slice(0, 80);
+      throw new Error('サーバーの応答を読み取れませんでした（HTTP ' + res.status + '）\n' + head);
+    }
   }
+  async function apiGet(action) {
+    const res = await withTimeout(fetch(API_URL + '?action=' + encodeURIComponent(action) + '&_=' + Date.now()), 20000);
+    return readJson(res);
+  }
+  // v3.2：ログイン・状態確認・打刻もGETで送る（POSTの応答が差し替えられる環境対策）
   async function apiPost(payload) {
-    // Content-Typeを付けない（text/plain扱い）→ GASでもCORSエラーにならない
-    const res = await withTimeout(fetch(API_URL, { method: 'POST', body: JSON.stringify(payload) }), 25000);
-    return res.json();
+    const url = API_URL + '?action=api&payload=' + encodeURIComponent(JSON.stringify(payload)) + '&_=' + Date.now();
+    const res = await withTimeout(fetch(url), 25000);
+    return readJson(res);
   }
   async function loadStaff(force) {
     if (staffCache && !force) return staffCache;
     const r = await apiGet('staff');
     if (r.status !== 'ok') throw new Error(r.message || '名簿を取得できません');
     staffCache = r;
+    if (r.breakMode) applyBreakMode(r.breakMode);
     return r;
   }
 
@@ -344,6 +356,16 @@
       b.classList.toggle('dim', !rec.includes(t));
     });
   }
+  // v3.3：休憩固定モードなら休憩ボタンを隠す（初期値は固定）
+  let breakMode = ls.get('kintai_break_mode') || 'fixed';
+  function applyBreakMode(mode) {
+    if (mode) { breakMode = mode; ls.set('kintai_break_mode', mode); }
+    document.querySelectorAll('[data-type="休憩開始"],[data-type="休憩終了"],[data-ktype="休憩開始"],[data-ktype="休憩終了"]')
+      .forEach((b) => b.classList.toggle('hidden', breakMode === 'fixed'));
+    document.querySelectorAll('.breakNote').forEach((n) => n.classList.toggle('hidden', breakMode !== 'fixed'));
+  }
+  applyBreakMode();
+
   function paintPill(el, state) {
     el.className = 'pill st-' + state;
     el.textContent = state;
@@ -441,6 +463,7 @@
   }
 
   function renderStatus(r) {
+    if (r.breakMode) applyBreakMode(r.breakMode);
     paintPill($('statePill'), r.state);
     paintButtons('[data-type]', 'data-type', r.state);
 
@@ -600,6 +623,7 @@
     try {
       const r = await apiPost({ action: 'status', empId: kiosk.emp.id, pin: kiosk.pin });
       if (r.status !== 'ok') { msg('kPinMsg', r.message, 'ng'); kiosk.pin = ''; drawDots(); return; }
+      if (r.breakMode) applyBreakMode(r.breakMode);
       $('kPunchName').textContent = r.emp.name + ' さん';
       paintPill($('kStatePill'), r.state);
       paintButtons('[data-ktype]', 'data-ktype', r.state);

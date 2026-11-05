@@ -71,6 +71,11 @@
   .links { text-align: center; margin-top: 18px; font-size: 13px; }
   .links a { color: #7A8291; margin: 0 10px; }
   .hidden { display: none !important; }
+  .missBox { background: var(--ng-bg); border: 2px solid var(--out); border-radius: 14px; padding: 14px 16px;
+    margin-bottom: 14px; color: var(--out); }
+  .missBox .mt { font-weight: 700; font-size: 16px; margin-bottom: 6px; }
+  .missBox ul { margin: 6px 0 8px; padding-left: 20px; font-size: 15px; font-weight: 700; color: #8E1B1B; }
+  .missBox .mn { font-size: 13px; color: #5A2A2A; line-height: 1.6; }
   /* 共用端末 */
   .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
   .tab { flex: 0 0 auto; padding: 10px 16px; border-radius: 999px; border: 2px solid var(--navy); background: #fff;
@@ -137,6 +142,7 @@
 
   <!-- ===== 個人スマホ：メイン ===== -->
   <section id="vMain" class="hidden">
+    <div class="missBox hidden" id="missBox"></div>
     <div class="card center">
       <div class="small" style="margin-bottom:6px">いまの状態</div>
       <span class="pill st-未出勤" id="statePill">確認中…</span>
@@ -218,6 +224,7 @@
     <div class="card center">
       <div style="font-size:22px;font-weight:700" id="kPunchName"></div>
       <div style="margin:8px 0 14px"><span class="pill st-未出勤" id="kStatePill">確認中…</span></div>
+      <div class="missBox hidden" id="kMissBox" style="text-align:left"></div>
       <div class="grid2">
         <button class="btn b-in" data-ktype="出勤">出 勤</button>
         <button class="btn b-out" data-ktype="退勤">退 勤</button>
@@ -239,7 +246,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.3（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.4（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -366,6 +373,15 @@
   }
   applyBreakMode();
 
+  // v3.4：直近7日の打刻漏れを赤い帯で表示
+  function renderMisses(el, misses) {
+    if (!misses || !misses.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="mt">⚠ 打刻漏れがあります</div><ul>' +
+      misses.map((m) => `<li>${esc(m.label)}　${esc(m.kind)}が未打刻</li>`).join('') +
+      '</ul><div class="mn">本当の時刻を事務所に伝えてください。<br>（アプリでは自分で直せません。事務所が直すとこの表示は消えます）</div>';
+    el.classList.remove('hidden');
+  }
+
   function paintPill(el, state) {
     el.className = 'pill st-' + state;
     el.textContent = state;
@@ -464,6 +480,7 @@
 
   function renderStatus(r) {
     if (r.breakMode) applyBreakMode(r.breakMode);
+    renderMisses($('missBox'), r.misses);
     paintPill($('statePill'), r.state);
     paintButtons('[data-type]', 'data-type', r.state);
 
@@ -624,6 +641,7 @@
       const r = await apiPost({ action: 'status', empId: kiosk.emp.id, pin: kiosk.pin });
       if (r.status !== 'ok') { msg('kPinMsg', r.message, 'ng'); kiosk.pin = ''; drawDots(); return; }
       if (r.breakMode) applyBreakMode(r.breakMode);
+      renderMisses($('kMissBox'), r.misses);
       $('kPunchName').textContent = r.emp.name + ' さん';
       paintPill($('kStatePill'), r.state);
       paintButtons('[data-ktype]', 'data-ktype', r.state);

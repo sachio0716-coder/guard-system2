@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="勤怠管理">
+<meta name="theme-color" content="#1F3864">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="kintai-icon.png">
+<link rel="icon" type="image/png" href="kintai-icon.png">
+<title>勤怠 管理画面</title>
+<style>
+  :root {
+    --navy: #1F3864; --orange: #E8730C;
+    --in: #2E7D32; --out: #C62828;
+    --bg: #F2F4F8; --card: #FFFFFF; --text: #1E2430; --sub: #6B7280; --line: #E5E7EB;
+    --ok-bg: #E8F5E9; --ng-bg: #FDECEA; --warn-bg: #FFF4E5; --done-bg: #E8EAF6; --none-bg: #ECEFF3;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: "Meiryo", "Hiragino Sans", "Yu Gothic", -apple-system, sans-serif; }
+  .app { max-width: 760px; margin: 0 auto; padding: 0 16px 40px; }
+  header { background: var(--navy); color: #fff; padding: 14px 16px; margin: 0 -16px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: 1px; }
+  header .upd { font-size: 12px; opacity: .9; text-align: right; line-height: 1.5; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  h2 { font-size: 15px; margin: 0 0 12px; color: var(--navy); border-left: 4px solid var(--orange); padding-left: 8px; }
+  h2 .n { display: inline-block; min-width: 24px; padding: 1px 8px; border-radius: 999px; margin-left: 6px;
+    background: var(--out); color: #fff; font-size: 13px; text-align: center; }
+  h2 .n.zero { background: #B9C0CB; }
+  .chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .chip { border-radius: 12px; padding: 10px 6px; text-align: center; }
+  .chip .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chip .l { font-size: 12px; margin-top: 2px; }
+  .c-work { background: var(--ok-bg); color: var(--in); }
+  .c-done { background: var(--done-bg); color: var(--navy); }
+  .c-none { background: var(--none-bg); color: #555; }
+  .c-chk { background: var(--ng-bg); color: var(--out); }
+  .item { border: 1px solid #F3C7C3; background: #FFF8F7; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .item .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .item .nm { font-weight: 700; font-size: 16px; }
+  .item .co { font-size: 12px; color: var(--sub); margin-left: 6px; font-weight: 400; }
+  .item .what { font-weight: 700; color: var(--out); font-size: 14px; }
+  .item .msg { margin-top: 8px; font-size: 13px; color: #444; background: #fff; border: 1px dashed #D9B8B4;
+    border-radius: 8px; padding: 8px 10px; line-height: 1.6; }
+  .copy { margin-top: 8px; border: none; border-radius: 8px; background: var(--navy); color: #fff; font-family: inherit;
+    font-size: 13px; font-weight: 700; padding: 8px 14px; cursor: pointer; }
+  .copy.done { background: var(--in); }
+  .muted { color: #9AA1AD; font-size: 13px; text-align: center; padding: 8px; }
+  .co-h { font-size: 13px; font-weight: 700; color: var(--navy); margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 2px solid var(--line); }
+  .co-h:first-child { margin-top: 0; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 8px 2px; border-bottom: 1px solid var(--line); gap: 8px; }
+  .row:last-child { border-bottom: none; }
+  .row .who { font-size: 15px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: #E9ECF1; color: #666; margin-left: 6px; vertical-align: 2px; }
+  .row .right { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); white-space: nowrap; }
+  .badge { display: inline-block; min-width: 56px; text-align: center; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .b-勤務中, .b-休憩中 { background: var(--ok-bg); color: var(--in); }
+  .b-退勤済 { background: var(--done-bg); color: var(--navy); }
+  .b-未出勤 { background: var(--none-bg); color: #777; }
+  .b-long { background: var(--ng-bg); color: var(--out); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .f { border: 2px solid var(--navy); background: #fff; color: var(--navy); border-radius: 999px; padding: 6px 12px;
+    font-size: 13px; font-weight: 700; font-family: inherit; cursor: pointer; }
+  .f.on { background: var(--navy); color: #fff; }
+  .bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+  .btn { border: none; border-radius: 10px; background: var(--navy); color: #fff; font-family: inherit; font-size: 14px;
+    font-weight: 700; padding: 10px 16px; cursor: pointer; }
+  .btn.sub { background: #E9ECF1; color: #333; }
+  .small { font-size: 12px; color: var(--sub); }
+  .msgbox { display: none; padding: 12px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; font-weight: 700; text-align: center; white-space: pre-line; }
+  .msgbox.show { display: block; }
+  .msgbox.ng { background: var(--ng-bg); color: var(--out); }
+  .msgbox.info { background: #E3F2FD; color: #1565C0; }
+  label { display: block; font-size: 13px; font-weight: 700; color: #444; margin: 6px 0; }
+  input { width: 100%; padding: 13px; font-size: 18px; border: 1px solid #CBD2DC; border-radius: 10px; background: #FAFBFC;
+    font-family: inherit; letter-spacing: 4px; }
+  input:focus { outline: none; border-color: var(--navy); background: #fff; }
+  .hidden { display: none !important; }
+  a { color: var(--navy); }
+  @media (max-width: 420px) { .chip .v { font-size: 22px; } .row .right .t { display: none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🕒 勤怠 管理画面</h1>
+    <div class="upd" id="upd"></div>
+  </header>
+
+  <!-- ログイン -->
+  <section id="vLogin" class="hidden">
+    <div class="card">
+      <h2>管理者パスコード</h2>
+      <p class="small">スプレッドシート「設定」シートの「管理者パスコード」を入力してください。</p>
+      <input id="pass" type="password" inputmode="numeric" autocomplete="off" placeholder="••••••">
+      <button class="btn" id="loginBtn" style="width:100%;margin-top:12px">開く</button>
+      <div class="msgbox" id="loginMsg" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- メイン -->
+  <section id="vMain" class="hidden">
+    <div class="msgbox" id="mainMsg"></div>
+
+    <div class="bar">
+      <div class="small" id="todayLabel"></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn sub" id="autoBtn">自動更新：ON</button>
+        <button class="btn" id="refreshBtn">🔄 更新</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chips">
+        <div class="chip c-chk"><div class="v" id="cChk">-</div><div class="l">要確認</div></div>
+        <div class="chip c-work"><div class="v" id="cWork">-</div><div class="l">勤務中</div></div>
+        <div class="chip c-done"><div class="v" id="cDone">-</div><div class="l">退勤済</div></div>
+        <div class="chip c-none"><div class="v" id="cNone">-</div><div class="l">未出勤</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>退勤忘れ？<span class="n" id="nLong">0</span></h2>
+      <div class="small" id="longNote" style="margin:-6px 0 10px"></div>
+      <div id="longList"></div>
+    </div>
+
+    <div class="card">
+      <h2>直近7日の打刻漏れ<span class="n" id="nMiss">0</span></h2>
+      <div class="small" style="margin:-6px 0 10px">打刻ログに手入力して「🚨 アラートチェック」を押すと消えます</div>
+      <div id="missList"></div>
+    </div>
+
+    <div class="card">
+      <h2>今日の出勤状況</h2>
+      <div class="filters" id="filters"></div>
+      <div id="staffList"></div>
+    </div>
+
+    <div style="text-align:center;margin-top:18px;line-height:2.2">
+      <a id="sheetLink" href="#" target="_blank" rel="noopener">📄 スプレッドシートを開く</a><br>
+      <a href="#" id="logout" class="small">この端末からログアウト</a>
+    </div>
+    <p class="small" style="text-align:center;margin-top:16px">勤怠管理 管理画面 v3.5</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ★ 打刻アプリ（kintai.html）と同じウェブアプリURL
+  const API_URL = 'https://script.google.com/macros/s/AKfycbzZXP3_EjurQzwrql-Ud-DTNQYrCUhyNj7dmtEMAyfJPfuxqCMOnI9RUafUjwNjYgsk/exec';
+  const REFRESH_SEC = 60;
+
+  const LS_PASS = 'kintai_admin_pass';
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+  };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let pass = ls.get(LS_PASS) || '';
+  let data = null;
+  let filter = 'all';
+  let auto = true;
+  let timer = null;
+
+  function show(id) { ['vLogin', 'vMain'].forEach((v) => $(v).classList.toggle('hidden', v !== id)); }
+  function msg(id, text, type) {
+    const el = $(id);
+    if (!text) { el.className = 'msgbox'; el.textContent = ''; return; }
+    el.className = 'msgbox show ' + (type || 'info');
+    el.textContent = text;
+  }
+
+  async function fetchAdmin(p) {
+    const url = API_URL + '?action=admin&payload=' + encodeURIComponent(JSON.stringify({ pass: p })) + '&_=' + Date.now();
+    let t;
+    const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('通信がタイムアウトしました')), 30000); });
+    try {
+      const res = await Promise.race([fetch(url), timeout]);
+      const text = await res.text();
+      try { return JSON.parse(text); } catch (e) {
+        throw new Error('サーバーの応答を読み取れませんでした（HTTP ' + res.status + '）\n' + text.replace(/\s+/g, ' ').slice(0, 80));
+      }
+    } finally { clearTimeout(t); }
+  }
+
+  // ---------- ログイン ----------
+  $('loginBtn').addEventListener('click', async () => {
+    const p = $('pass').value.trim();
+    if (!p) { msg('loginMsg', 'パスコードを入れてください', 'ng'); return; }
+    msg('loginMsg', '確認中…', 'info');
+    try {
+      const r = await fetchAdmin(p);
+      if (r.status !== 'ok') { msg('loginMsg', r.message, 'ng'); return; }
+      pass = p; ls.set(LS_PASS, p); $('pass').value = '';
+      msg('loginMsg', '');
+      render(r); show('vMain'); schedule();
+    } catch (e) { msg('loginMsg', e.message, 'ng'); }
+  });
+  $('pass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+
+  $('logout').addEventListener('click', (e) => {
+    e.preventDefault();
+    if (!confirm('この端末からログアウトしますか？')) return;
+    ls.del(LS_PASS); pass = ''; stop(); show('vLogin');
+  });
+
+  // ---------- 更新 ----------
+  async function refresh(quiet) {
+    if (!quiet) msg('mainMsg', '更新中…', 'info');
+    try {
+      const r = await fetchAdmin(pass);
+      if (r.status !== 'ok') {
+        if (/パスコード/.test(r.message)) { ls.del(LS_PASS); stop(); show('vLogin'); msg('loginMsg', r.message, 'ng'); return; }
+        msg('mainMsg', r.message, 'ng'); return;
+      }
+      msg('mainMsg', '');
+      render(r);
+    } catch (e) { msg('mainMsg', e.message + '\n（前回の内容を表示しています）', 'ng'); }
+  }
+  function schedule() {
+    stop();
+    if (auto) timer = setInterval(() => { if (!document.hidden) refresh(true); }, REFRESH_SEC * 1000);
+  }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && pass && data && auto) refresh(true); });
+
+  $('refreshBtn').addEventListener('click', () => refresh(false));
+  $('autoBtn').addEventListener('click', () => {
+    auto = !auto;
+    $('autoBtn').textContent = '自動更新：' + (auto ? 'ON' : 'OFF');
+    schedule();
+  });
+
+  // ---------- 表示 ----------
+  function render(r) {
+    data = r;
+    $('upd').innerHTML = `${esc(r.today)}<br>${esc(r.updated)} 更新`;
+    $('todayLabel').textContent = `${r.today}　${r.updated} 時点（${auto ? REFRESH_SEC + '秒ごとに自動更新' : '自動更新OFF'}）`;
+    $('cWork').textContent = r.count.work;
+    $('cDone').textContent = r.count.done;
+    $('cNone').textContent = r.count.none;
+    $('cChk').textContent = r.longs.length + r.misses.length;
+    $('sheetLink').href = r.sheetUrl || '#';
+
+    // 退勤忘れ？
+    setCount('nLong', r.longs.length);
+    $('longNote').textContent = `出勤から${r.forgetOutHours}時間以上たっても退勤がない人（集計方法「打刻」の人）`;
+    $('longList').innerHTML = r.longs.length ? r.longs.map((x, i) => item(
+      x.name, x.company, `${x.in} 出勤 → ${x.hours}時間経過`, x.msg, 'L' + i)).join('')
+      : '<div class="muted">該当者はいません 👍</div>';
+
+    // 打刻漏れ
+    setCount('nMiss', r.misses.length);
+    $('missList').innerHTML = r.misses.length ? r.misses.map((x, i) => item(
+      x.name, x.company, `${x.label} ${x.kind}が未打刻`, x.msg, 'M' + i)).join('')
+      : '<div class="muted">打刻漏れはありません 👍</div>';
+
+    // フィルター
+    const fs = [['all', 'すべて'], ['work', '勤務中'], ['done', '退勤済'], ['none', '未出勤']];
+    $('filters').innerHTML = fs.map(([k, l]) => `<button class="f ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('');
+    renderStaff();
+  }
+
+  function setCount(id, n) { const el = $(id); el.textContent = n; el.classList.toggle('zero', n === 0); }
+
+  function item(name, company, what, text, key) {
+    return `<div class="item"><div class="top"><div class="nm">${esc(name)}<span class="co">${esc(company)}</span></div>
+      <div class="what">${esc(what)}</div></div>
+      <div class="msg" id="t-${key}">${esc(text)}</div>
+      <button class="copy" data-copy="${key}">📋 連絡文をコピー</button></div>`;
+  }
+
+  function renderStaff() {
+    const r = data;
+    const pick = (i) => filter === 'all'
+      || (filter === 'work' && (i.state === '勤務中' || i.state === '休憩中'))
+      || (filter === 'done' && i.state === '退勤済')
+      || (filter === 'none' && i.state === '未出勤');
+    const html = r.companies.map((c) => {
+      const rows = r.staff.filter((i) => i.company === c && pick(i));
+      if (!rows.length) return '';
+      return `<div class="co-h">${esc(c)}（${rows.length}名）</div>` + rows.map((i) => {
+        const cls = i.long ? 'b-long' : 'b-' + i.state;
+        const label = i.long ? '退勤忘れ？' : i.state;
+        let t = '';
+        if (i.state === '勤務中' || i.state === '休憩中') t = `${esc(i.in)} 〜（${i.hours}h）`;
+        else if (i.state === '退勤済') t = `${esc(i.in || '?')} 〜 ${esc(i.out)}`;
+        const tag = i.calcMode === '伝票' ? '<span class="tag">伝票</span>' : '';
+        return `<div class="row"><div class="who">${esc(i.name)}${tag}</div>
+          <div class="right"><span class="t">${t}</span><span class="badge ${cls}">${esc(label)}</span></div></div>`;
+      }).join('');
+    }).join('');
+    $('staffList').innerHTML = html || '<div class="muted">該当者はいません</div>';
+  }
+
+  document.addEventListener('click', async (e) => {
+    const f = e.target.closest('[data-f]');
+    if (f) { filter = f.getAttribute('data-f'); render(data); return; }
+    const c = e.target.closest('[data-copy]');
+    if (c) {
+      const text = $('t-' + c.getAttribute('data-copy')).textContent;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (err) {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta);
+        ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      c.textContent = '✅ コピーしました'; c.classList.add('done');
+      setTimeout(() => { c.textContent = '📋 連絡文をコピー'; c.classList.remove('done'); }, 2000);
+    }
+  });
+
+  // ---------- 起動 ----------
+  if (pass) {
+    show('vMain'); msg('mainMsg', '読み込み中…', 'info');
+    refresh(true).then(() => { if (data) schedule(); });
+  } else {
+    show('vLogin');
+  }
+})();
+</script>
+</body>
+</html>

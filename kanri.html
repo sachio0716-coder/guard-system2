@@ -80,6 +80,16 @@
     font-family: inherit; letter-spacing: 4px; }
   input:focus { outline: none; border-color: var(--navy); background: #fff; }
   .hidden { display: none !important; }
+  /* v3.7：アプリからの申請 */
+  .rq { border: 1px solid #F1D6AE; background: #FFFAF2; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .rq .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .rq .nm { font-weight: 700; font-size: 16px; }
+  .rq .co { font-size: 12px; color: var(--sub); margin-left: 6px; font-weight: 400; }
+  .rq .what { font-weight: 700; color: var(--orange); font-size: 14px; }
+  .rq .d { font-size: 14px; margin-top: 6px; line-height: 1.6; }
+  .rq .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .btn.ok { background: var(--in); } .btn.ng { background: var(--out); }
+  .req-note { font-size: 13px; font-weight: 700; color: var(--orange); margin-top: 6px; }
   a { color: var(--navy); }
   @media (max-width: 420px) { .chip .v { font-size: 22px; } .row .right .t { display: none; } }
 </style>
@@ -123,6 +133,12 @@
       </div>
     </div>
 
+    <div class="card" id="reqCard">
+      <h2>承認待ち（アプリからの申請）<span class="n" id="nReq">0</span></h2>
+      <div class="small" style="margin:-6px 0 10px">○で承認、×で認めない。スプレッドシートの「アプリ申請」シートのJ列に入ります（そちらで直してもOK）</div>
+      <div id="reqList"></div>
+    </div>
+
     <div class="card">
       <h2>退勤忘れ？<span class="n" id="nLong">0</span></h2>
       <div class="small" id="longNote" style="margin:-6px 0 10px"></div>
@@ -131,7 +147,7 @@
 
     <div class="card">
       <h2>直近7日の打刻漏れ<span class="n" id="nMiss">0</span></h2>
-      <div class="small" style="margin:-6px 0 10px">打刻ログに手入力して「🚨 アラートチェック」を押すと消えます</div>
+      <div class="small" style="margin:-6px 0 10px">本人がアプリから時刻を入れて申請できます（上の「承認待ち」に出ます）。打刻ログに手入力して直してもOK</div>
       <div id="missList"></div>
     </div>
 
@@ -145,7 +161,7 @@
       <a id="sheetLink" href="#" target="_blank" rel="noopener">📄 スプレッドシートを開く</a><br>
       <a href="#" id="logout" class="small">この端末からログアウト</a>
     </div>
-    <p class="small" style="text-align:center;margin-top:16px">勤怠管理 管理画面 v3.5</p>
+    <p class="small" style="text-align:center;margin-top:16px">勤怠管理 管理画面 v3.7.1</p>
   </section>
 </div>
 
@@ -180,8 +196,8 @@
     el.textContent = text;
   }
 
-  async function fetchAdmin(p) {
-    const url = API_URL + '?action=admin&payload=' + encodeURIComponent(JSON.stringify({ pass: p })) + '&_=' + Date.now();
+  async function fetchAdmin(p, extra) {
+    const url = API_URL + '?action=admin&payload=' + encodeURIComponent(JSON.stringify(Object.assign({ pass: p }, extra || {}))) + '&_=' + Date.now();
     let t;
     const timeout = new Promise((_, rej) => { t = setTimeout(() => rej(new Error('通信がタイムアウトしました')), 30000); });
     try {
@@ -249,7 +265,18 @@
     $('cWork').textContent = r.count.work;
     $('cDone').textContent = r.count.done;
     $('cNone').textContent = r.count.none;
-    $('cChk').textContent = r.longs.length + r.misses.length;
+    const reqs = r.requests || [];
+    $('cChk').textContent = r.longs.length + r.misses.length + reqs.length;
+
+    // v3.7：承認待ち
+    setCount('nReq', reqs.length);
+    $('reqList').innerHTML = reqs.length ? reqs.map((q) => `<div class="rq"><div class="top">
+        <div class="nm">${esc(q.name)}<span class="co">${esc(q.company)}</span></div>
+        <div class="what">${esc(q.label)}　${esc(q.kind)}</div></div>
+        <div class="d">${esc(q.text)}${q.reason ? '<br>理由：' + esc(q.reason) : ''}<span class="small">${q.at ? '　（申請 ' + esc(q.at) + '）' : ''}</span></div>
+        <div class="acts"><button class="btn ok" data-ap="${esc(q.id)}" data-ok="1">○ 承認</button>
+        <button class="btn ng" data-ap="${esc(q.id)}" data-ok="0">× 認めない</button></div></div>`).join('')
+      : '<div class="muted">承認待ちはありません 👍</div>';
     $('sheetLink').href = r.sheetUrl || '#';
 
     // 退勤忘れ？
@@ -262,7 +289,8 @@
     // 打刻漏れ
     setCount('nMiss', r.misses.length);
     $('missList').innerHTML = r.misses.length ? r.misses.map((x, i) => item(
-      x.name, x.company, `${x.label} ${x.kind}が未打刻`, x.msg, 'M' + i)).join('')
+      x.name, x.company, `${x.label} ${x.kind}が未打刻`, x.msg, 'M' + i,
+      x.req ? `本人が修正を申請：${x.req.text}（${x.req.state}）` : '')).join('')
       : '<div class="muted">打刻漏れはありません 👍</div>';
 
     // フィルター
@@ -273,9 +301,9 @@
 
   function setCount(id, n) { const el = $(id); el.textContent = n; el.classList.toggle('zero', n === 0); }
 
-  function item(name, company, what, text, key) {
+  function item(name, company, what, text, key, note) {
     return `<div class="item"><div class="top"><div class="nm">${esc(name)}<span class="co">${esc(company)}</span></div>
-      <div class="what">${esc(what)}</div></div>
+      <div class="what">${esc(what)}</div></div>${note ? `<div class="req-note">📨 ${esc(note)}</div>` : ''}
       <div class="msg" id="t-${key}">${esc(text)}</div>
       <button class="copy" data-copy="${key}">📋 連絡文をコピー</button></div>`;
   }
@@ -306,6 +334,20 @@
   document.addEventListener('click', async (e) => {
     const f = e.target.closest('[data-f]');
     if (f) { filter = f.getAttribute('data-f'); render(data); return; }
+    const ap = e.target.closest('[data-ap]');
+    if (ap) {
+      const ok = ap.getAttribute('data-ok') === '1';
+      if (!ok && !confirm('この申請を「認めない（×）」にしますか？')) return;
+      ap.parentNode.querySelectorAll('button').forEach((b) => (b.disabled = true));
+      msg('mainMsg', '送信中…', 'info');
+      try {
+        const r = await fetchAdmin(pass, { op: 'approve', reqId: ap.getAttribute('data-ap'), ok });
+        if (r.status !== 'ok') { msg('mainMsg', r.message, 'ng'); ap.parentNode.querySelectorAll('button').forEach((b) => (b.disabled = false)); return; }
+        msg('mainMsg', '');
+        render(r);
+      } catch (err) { msg('mainMsg', err.message, 'ng'); ap.parentNode.querySelectorAll('button').forEach((b) => (b.disabled = false)); }
+      return;
+    }
     const c = e.target.closest('[data-copy]');
     if (c) {
       const text = $('t-' + c.getAttribute('data-copy')).textContent;

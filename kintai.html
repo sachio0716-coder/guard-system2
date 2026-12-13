@@ -284,7 +284,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.7.1（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.7.3（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -470,7 +470,7 @@
   //   ask = { date, label, reasons, early?, ot?, brk? }
   //   h = { send(payload) → Promise<応答>, done(r), earlyNo(), close(), touch() }
   const hmTxt = (min) => `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`;
-  const REASONS_DEF = ['準備・段取り', '現場・取引先の対応', '急ぎの仕事', '上司の指示', '移動・運転', 'その他'];
+  const REASONS_DEF = ['現場残業', '書類残業'];   // v3.7.2：理由は2つだけ
   function reasonSel(reasons) {
     return `<select class="rs"><option value="">理由を選んでください</option>${reasons.map((x) => `<option>${esc(x)}</option>`).join('')}</select>`;
   }
@@ -517,13 +517,18 @@
       const res = box.querySelector('.res'), btns = box.querySelector('.btns'), more = box.querySelector('.more');
       const say = (t, ng) => { res.textContent = t; res.classList.toggle('ng', !!ng); };
       if (a === 'yes') { btns.classList.add('hidden'); more.classList.remove('hidden'); return; }
+      let payload;
+      // v3.7.3：早出の「いいえ」も「早出なし」として記録する（送れなくても始業から計算されるので困らない）
       if (a === 'no' && g === 'early') {
         btns.classList.add('hidden');
-        say(`わかりました。${ask.early.start}から計算します`);
+        say('送信中…');
+        try {
+          const r = await h.send({ kind: '早出なし', date: ask.date });
+          say(r.status === 'ok' ? r.message : `わかりました。${ask.early.start}から計算します`);
+        } catch (err) { say(`わかりました。${ask.early.start}から計算します`); }
         if (h.earlyNo) h.earlyNo();
         return;
       }
-      let payload;
       if (a === 'no' && g === 'ot') payload = { kind: '残業なし', date: ask.date };
       if (a === 'send') {
         if (g === 'brk') {

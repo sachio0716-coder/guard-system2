@@ -105,6 +105,14 @@
   .rq .st { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
   .st-申請中 { background: #FFF4E5; color: var(--orange); } .st-承認 { background: var(--ok-bg); color: var(--in); }
   .st-却下 { background: var(--ng-bg); color: var(--out); } .st-記録のみ { background: #ECEFF3; color: #555; }
+  .ldCard { border: 2px solid var(--in); }
+  .ld { padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .ld:last-child { border-bottom: none; }
+  .ld .nm { font-weight: 700; font-size: 15px; }
+  .ld .bt { display: flex; gap: 8px; margin-top: 8px; }
+  .ld .bt button { flex: 1; padding: 10px 0; font-size: 15px; font-weight: 700; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-family: inherit; }
+  .ld .bt button.on-ok { background: var(--ok-bg); border-color: var(--in); color: var(--in); }
+  .ld .bt button.on-ng { background: var(--ng-bg); border-color: var(--out); color: var(--out); }
   .rq .wd { font-size: 12px; color: #7A8291; background: none; border: none; text-decoration: underline; font-family: inherit; padding: 4px 0; }
   /* 共用端末 */
   .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
@@ -191,6 +199,12 @@
     <div class="card">
       <h2>今日の打刻</h2>
       <div id="todayList"><div class="muted">まだ打刻がありません</div></div>
+    </div>
+
+    <div class="card ldCard hidden" id="leadCard">
+      <h2>✅ 承認待ち（班のメンバー）<span id="leadCount"></span></h2>
+      <div id="leadList"></div>
+      <div class="small" style="margin-top:8px">本当に仕事をしていたかを確認して ○／× を押してください。そのあと事務所が最終確認します（事務所が決めるまでは押し直せます）。</div>
     </div>
 
     <div class="card hidden" id="reqCard">
@@ -284,7 +298,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.7.3（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.8（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -564,6 +578,32 @@
       `<div class="small">${esc(q.text)}${q.reason ? '　理由：' + esc(q.reason) : ''}</div>` +
       (q.canWithdraw ? `<button class="wd" data-wd="${esc(q.id)}">取り下げる</button>` : '') + `</div>`).join('');
   }
+  // v3.8：現場責任者の承認待ち
+  function renderLead(list) {
+    $('leadCard').classList.toggle('hidden', !list || !list.length);
+    if (!list || !list.length) { $('leadList').innerHTML = ''; return; }
+    const wait = list.filter((q) => !q.lead).length;
+    $('leadCount').textContent = wait ? `　${wait}件` : '　（全部確認ずみ）';
+    $('leadList').innerHTML = list.map((q) =>
+      `<div class="ld"><div class="nm">${esc(q.name)}さん　${esc(q.label)}　${esc(q.kind)}</div>` +
+      `<div class="small">${esc(q.text)}${q.reason ? '　理由：' + esc(q.reason) : ''}</div>` +
+      `<div class="bt"><button data-ld="${esc(q.id)}" data-ok="1" class="${q.lead === '○' ? 'on-ok' : ''}">○ 認める</button>` +
+      `<button data-ld="${esc(q.id)}" data-ok="0" class="${q.lead === '×' ? 'on-ng' : ''}">× 認めない</button></div></div>`).join('');
+  }
+  $('leadList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ld]');
+    if (!b) return;
+    const ok = b.getAttribute('data-ok') === '1';
+    if (!ok && !confirm('「認めない」にしますか？\n（本当に仕事をしていた時間は、払わないといけません）')) return;
+    const u = getUser();
+    b.disabled = true;
+    try {
+      const r = await apiPost({ action: 'leaderApprove', empId: u.id, pin: u.pin, reqId: b.getAttribute('data-ld'), ok });
+      msg('mainMsg', r.message, r.status === 'ok' ? 'ok' : 'ng');
+      await refreshStatus();
+    } catch (err) { msg('mainMsg', err.message, 'ng'); b.disabled = false; }
+  });
+
   $('reqList').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-wd]');
     if (!b) return;
@@ -705,6 +745,7 @@
       close: () => { if (ask) ls.set('kintai_ask_hide', ask.date + (ask.early ? '|e' : '')); pendingAsk = null; $('askBox').classList.add('hidden'); }
     });
     renderReqs(r.requests);
+    renderLead(r.leaderQueue);   // v3.8
     paintPill($('statePill'), r.state);
     paintButtons('[data-type]', 'data-type', r.state);
 

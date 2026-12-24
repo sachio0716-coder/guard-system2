@@ -298,7 +298,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.8（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.8.1（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -387,15 +387,30 @@
   }
 
   // ---------- GPS（取れなくても打刻はできる） ----------
-  function getGPS() {
-    return new Promise((resolve) => {
-      if (!navigator.geolocation) return resolve(null);
-      navigator.geolocation.getCurrentPosition(
-        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) }),
-        () => resolve(null),
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
-      );
+  // v3.8.1：アプリを開いたときに先に測っておき、押したときは最大3秒しか待たない（前は最大8秒）
+  const GPS_FRESH_MS = 60000;   // この時間内に測った位置ならすぐ使う
+  const GPS_WAIT_MS = 3000;     // 押してから待つ最大の時間
+  let gpsLast = null, gpsJob = null;
+  function measureGPS() {
+    if (!navigator.geolocation) return Promise.resolve();
+    if (gpsJob) return gpsJob;
+    const one = (high) => new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition((p) => {
+        const g = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy), at: Date.now() };
+        // 細かく測れたほうを残す
+        if (!gpsLast || Date.now() - gpsLast.at > GPS_FRESH_MS || g.acc <= gpsLast.acc) gpsLast = g;
+        resolve();
+      }, () => resolve(), { enableHighAccuracy: high, timeout: 8000, maximumAge: high ? 0 : 60000 });
     });
+    gpsJob = Promise.all([one(true), one(false)]).then(() => { gpsJob = null; });
+    return gpsJob;
+  }
+  function freshGPS() { return gpsLast && Date.now() - gpsLast.at < GPS_FRESH_MS ? { lat: gpsLast.lat, lng: gpsLast.lng, acc: gpsLast.acc } : null; }
+  async function getGPS() {
+    const g = freshGPS();
+    if (g) return g;
+    await Promise.race([measureGPS(), new Promise((r) => setTimeout(r, GPS_WAIT_MS))]);
+    return freshGPS();
   }
   function deviceTime() {
     const n = new Date(), p = (x) => String(x).padStart(2, '0');
@@ -696,21 +711,29 @@
     const u = getUser();
     show('vMain');
     $('whoBox').innerHTML = `${esc(u.company)}<br><b>${esc(u.name)}</b> さん`;
+    measureGPS();
     await refreshStatus();
   }
+  // 閉じずに置いてあったアプリを開き直したときも、先に測っておく
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !$('vMain').classList.contains('hidden') && !freshGPS()) measureGPS();
+  });
 
+  let statusSeq = 0;   // v3.8.1：打刻の前に頼んだ古い状態が、あとから届いて画面を戻すのを防ぐ
   async function refreshStatus() {
     const u = getUser();
     if (!u) return startLogin();
+    const seq = ++statusSeq;
     try {
       const r = await apiPost({ action: 'status', empId: u.id, pin: u.pin });
+      if (seq !== statusSeq) return;
       if (r.status !== 'ok') {
         msg('mainMsg', r.message, 'ng');
         if (/PIN|見つかりません/.test(r.message)) { ls.del(LS.user); setTimeout(startLogin, 1500); }
         return;
       }
       renderStatus(r);
-    } catch (e) { msg('mainMsg', e.message, 'ng'); }
+    } catch (e) { if (seq === statusSeq) msg('mainMsg', e.message, 'ng'); }
   }
 
   // v3.7：打刻のときに聞いたこと（早出は打刻の直後にしか聞けないので覚えておく）
@@ -797,7 +820,7 @@
     if (!u) return startLogin();
     const btns = document.querySelectorAll('[data-type]');
     btns.forEach((b) => (b.disabled = true));
-    msg('mainMsg', type + 'を送信中…（位置情報を取得しています）', 'loading');
+    msg('mainMsg', type + 'を受け付けました。送信中…（「記録しました」が出るまで閉じないでください）', 'loading');
     try {
       const gps = await getGPS();
       $('gpsInfo').textContent = gps ? `位置情報 取得OK（±${gps.acc}m）` : '位置情報なしで記録します';
@@ -815,7 +838,10 @@
       if (navigator.vibrate) navigator.vibrate(120);
       pendingAsk = r.ask || null;   // v3.7：早出・残業・休憩短縮を聞く
       if (pendingAsk) ls.del('kintai_ask_hide');
-      await refreshStatus();
+      statusSeq++;
+      paintPill($('statePill'), r.state);
+      paintButtons('[data-type]', 'data-type', r.state);
+      refreshStatus();   // v3.8.1：集計の読み直しは待たずに裏で
     } catch (e) {
       msg('mainMsg', e.message, 'ng');
     } finally {

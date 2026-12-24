@@ -113,6 +113,16 @@
   .ld .bt button { flex: 1; padding: 10px 0; font-size: 15px; font-weight: 700; border-radius: 10px; border: 2px solid var(--line); background: #fff; font-family: inherit; }
   .ld .bt button.on-ok { background: var(--ok-bg); border-color: var(--in); color: var(--in); }
   .ld .bt button.on-ng { background: var(--ng-bg); border-color: var(--out); color: var(--out); }
+  /* v3.9：安全おみくじ */
+  .mkBox { font-size: 60px; line-height: 1; text-align: center; margin: 6px 0 10px; }
+  .mkBox.shake { animation: mkShake .9s ease-in-out; }
+  @keyframes mkShake { 0%,100% { transform: rotate(0); } 15% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); }
+    45% { transform: rotate(-10deg); } 60% { transform: rotate(8deg); } 75% { transform: rotate(-5deg); } 90% { transform: rotate(3deg); } }
+  .mkRank { text-align: center; font-size: 36px; font-weight: 800; color: var(--out); letter-spacing: 6px; text-indent: 6px; }
+  .mkSub { text-align: center; font-size: 13px; color: var(--sub); margin: 2px 0 10px; }
+  .mkRow { border-top: 1px dashed var(--line); padding: 9px 0; font-size: 15px; line-height: 1.6; }
+  .mkRow span { display: block; font-size: 12px; font-weight: 700; color: var(--sub); }
+  @media (prefers-reduced-motion: reduce) { .mkBox.shake { animation: none; } }
   .rq .wd { font-size: 12px; color: #7A8291; background: none; border: none; text-decoration: underline; font-family: inherit; padding: 4px 0; }
   /* 共用端末 */
   .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
@@ -194,6 +204,15 @@
       <div class="small breakNote hidden" style="margin-top:10px">☕ 休憩の打刻は不要です（6時間を超えた日は自動で60分差し引きます）<br>休憩が短かった日は、退勤のあとに出るボタンから申請できます</div>
       <div class="msg" id="mainMsg"></div>
       <div class="small" id="gpsInfo" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card hidden" id="mkCard">
+      <h2>今日の安全おみくじ</h2>
+      <div id="mkWait">
+        <div class="mkBox" id="mkIcon">🎋</div>
+        <button class="btn b-main" id="mkBtn" style="margin-top:0">おみくじを引く</button>
+      </div>
+      <div id="mkResult" class="hidden"></div>
     </div>
 
     <div class="card">
@@ -293,12 +312,13 @@
     <div class="card">
       <div class="done-big" id="kDoneMsg"></div>
       <div class="askBox hidden" id="kAskBox" style="text-align:left"></div>
+      <div class="hidden" id="kMikuji" style="margin-bottom:12px"></div>
       <div class="center small" id="kDoneCount"></div>
       <button class="btn b-main" id="kDoneBtn">次の人へ</button>
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.8.1（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v3.9（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 
 <script>
@@ -639,6 +659,140 @@
   const BADGE = { '出勤': 'var(--in)', '退勤': 'var(--out)', '休憩開始': 'var(--brk)', '休憩終了': 'var(--brk2)' };
 
   // =====================================================
+  //  v3.9：安全おみくじ（出勤した日に1回。おみくじで何かあっても打刻には影響させない）
+  // =====================================================
+  // 一人ひとり違う結果になるよう、氏名＋社員番号＋会社＋日付から決める（同じ日は何度見ても同じ）
+  var FORTUNES = [
+    { rank: '超大吉', w: 2,  sub: 'めったに出ない大当たり。それでも確認は忘れずに。' },
+    { rank: '大吉',   w: 15, sub: '気持ちよく動ける日。いつもどおりの確認で万全に。' },
+    { rank: '中吉',   w: 25, sub: '落ち着いて進めれば、うまくいく日。' },
+    { rank: '小吉',   w: 25, sub: 'ひとつずつ、ていねいに。' },
+    { rank: '吉',     w: 20, sub: '基本を守れば安心の一日。' },
+    { rank: '末吉',   w: 13, sub: '後半に運が上向き。最後まで気をゆるめずに。' }
+  ];
+  var SAFETY = [
+    '足元よし！段差とぬれた床に気をつけて。',
+    '「だろう」より「かもしれない」で動こう。',
+    '急ぐときほど、ひと呼吸おいてから。',
+    '指差し呼称でひとつ確認、ひとつ安心。',
+    '水分は、のどが渇く前にひと口。',
+    '慣れた作業こそ、初心で。',
+    '声をかけ合えば、ヒヤリは減る。',
+    '道具と保護具は、使う前にひと目チェック。',
+    '無理な姿勢で持たない。重いものは二人で。',
+    '車の運転は、車間距離をたっぷりと。',
+    '歩きスマホはしない。止まってから見る。',
+    '整理整頓は、いちばんの事故防止。',
+    '「おかしいな」と思ったら、まず止まる・知らせる。',
+    '体調がいまひとつなら、早めに周りへ伝えよう。',
+    'バックする車の後ろには入らない。',
+    '階段は手すりを持って、一段ずつ。',
+    '合図は大きく、はっきりと。',
+    '休憩はしっかり。疲れは判断をにぶらせる。',
+    '近道・省略はケガのもと。決めた手順どおりに。',
+    '動き出す前に、周りをひと回り見よう。',
+    '分からないことは、聞くのがいちばんの近道。',
+    '帰り道こそ気を抜かない。家に着くまでが仕事。',
+    '天気の変わり目に注意。空を一度見上げよう。',
+    '手元よし、頭上よし、足元よし。',
+    '「まあいいか」を、今日は一回やめてみよう。',
+    '挨拶は安全の第一歩。相手の顔色もついでに確認。',
+    '服装と靴ひも、出発前にもう一度。',
+    '暗い場所では、ライトと反射材を味方に。',
+    '一人で抱えない。困ったらすぐ相談。',
+    '最後の片づけまで、ていねいに。',
+    '焦りを感じたら、手を止めて深呼吸。',
+    '「いつもと違う」に気づいたら、声に出そう。'
+  ];
+  var ACTIONS = [
+    '最初に会った人に、自分から挨拶する',
+    '作業の前に深呼吸を3回',
+    '靴ひもを結び直す',
+    '「ありがとう」を3回言う',
+    '水筒の中身を確認する',
+    '背伸びをひとつ',
+    '仲間の良いところを一つ見つける',
+    '車に乗る前に、ぐるっと一周見る',
+    '持ち物を声に出して確認する',
+    '昼休みに5分だけ目を閉じる',
+    '手洗い・うがいをていねいに',
+    '肩を10回まわす',
+    '帰る前に、明日の準備をひとつ',
+    'ゴミをひとつ拾う',
+    '笑顔で「お先に失礼します」',
+    '首をゆっくり回す',
+    '「ご安全に」と声をかける',
+    '身の回りを1か所だけ片づける',
+    '家族や仲間に、ひとことメッセージ',
+    '空を見上げて天気を確かめる'
+  ];
+  var ITEMS = ['手袋', 'タオル', '水筒', '飴ひとつぶ', '腕時計', '反射材', 'ボールペン', 'ハンカチ',
+               '帽子', '温かいお茶', 'おにぎり', 'メモ帳', 'ばんそうこう', '予備の靴下', '缶コーヒー', 'のど飴'];
+  function hashStr(str) { // FNV-1a
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function makeRng(seed) { // mulberry32
+    var a = seed >>> 0;
+    return function() {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(list, rng) { return list[Math.floor(rng() * list.length)]; }
+  function mkToday() { return deviceTime().slice(0, 10); }
+  function mkHtml(emp) {
+    const rng = makeRng(hashStr([emp.name, emp.id, emp.company, mkToday(), 'omikuji'].join('|')));
+    let x = rng() * FORTUNES.reduce((a, f) => a + f.w, 0);
+    let f = FORTUNES[FORTUNES.length - 1];
+    for (const c of FORTUNES) { if (x < c.w) { f = c; break; } x -= c.w; }
+    const safety = pick(SAFETY, rng), action = pick(ACTIONS, rng), item = pick(ITEMS, rng);
+    return `<div class="mkRank">${esc(f.rank)}</div><div class="mkSub">${esc(f.sub)}</div>` +
+      `<div class="mkRow"><span>今日の安全ひとこと</span>${esc(safety)}</div>` +
+      `<div class="mkRow"><span>ラッキー行動</span>${esc(action)}</div>` +
+      `<div class="mkRow"><span>ラッキーアイテム</span>${esc(item)}</div>`;
+  }
+  let mkDrawn = ls.get('kintai_mikuji');   // 「日付|社員番号」＝今日もう引いた人
+  function renderMikuji(show) {
+    try {
+      const u = getUser();
+      $('mkCard').classList.toggle('hidden', !show || !u);
+      if (!show || !u) return;
+      const done = mkDrawn === mkToday() + '|' + u.id;
+      $('mkWait').classList.toggle('hidden', done);
+      $('mkResult').classList.toggle('hidden', !done);
+      $('mkResult').innerHTML = done ? mkHtml(u) : '';
+    } catch (e) { $('mkCard').classList.add('hidden'); }
+  }
+  $('mkBtn').addEventListener('click', () => {
+    $('mkBtn').disabled = true;
+    $('mkIcon').classList.add('shake');
+    setTimeout(() => {
+      $('mkBtn').disabled = false;
+      $('mkIcon').classList.remove('shake');
+      const u = getUser();
+      if (!u) return;
+      mkDrawn = mkToday() + '|' + u.id;
+      ls.set('kintai_mikuji', mkDrawn);
+      renderMikuji(true);
+    }, 950);
+  });
+  // 共用端末：出勤の完了画面にそのまま結果を出す
+  function renderKioskMikuji(show) {
+    const el = $('kMikuji');
+    el.classList.add('hidden'); el.innerHTML = '';
+    if (!show) return;
+    try { el.innerHTML = '<h2>今日の安全おみくじ</h2>' + mkHtml(kiosk.emp); el.classList.remove('hidden'); } catch (e) { el.innerHTML = ''; }
+  }
+
+  // =====================================================
   //  起動
   // =====================================================
   async function boot() {
@@ -710,6 +864,7 @@
   async function startMain() {
     const u = getUser();
     show('vMain');
+    renderMikuji(false);
     $('whoBox').innerHTML = `${esc(u.company)}<br><b>${esc(u.name)}</b> さん`;
     measureGPS();
     await refreshStatus();
@@ -769,6 +924,8 @@
     });
     renderReqs(r.requests);
     renderLead(r.leaderQueue);   // v3.8
+    const td = new Date(), md0 = (td.getMonth() + 1) + '/' + td.getDate();
+    renderMikuji(r.todayPunches.some((p) => p.type === '出勤' && p.date === md0));   // v3.9
     paintPill($('statePill'), r.state);
     paintButtons('[data-type]', 'data-type', r.state);
 
@@ -841,6 +998,7 @@
       statusSeq++;
       paintPill($('statePill'), r.state);
       paintButtons('[data-type]', 'data-type', r.state);
+      if (r.type === '出勤') renderMikuji(true);   // v3.9
       refreshStatus();   // v3.8.1：集計の読み直しは待たずに裏で
     } catch (e) {
       msg('mainMsg', e.message, 'ng');
@@ -971,6 +1129,7 @@
       $('kDoneMsg').innerHTML = `✅<br>${esc(kiosk.emp.name)} さん<br>${esc(r.type)}　${esc(r.time)}<br><span style="font-size:16px;color:#555">記録しました。おつかれさまです！</span>`;
       show('vKDone');
       // v3.7：早出・残業・休憩短縮を聞く。さわっている間は最初の画面に戻らない
+      renderKioskMikuji(r.type === '出勤');   // v3.9
       const ask = r.ask;
       renderAsk($('kAskBox'), ask, {
         send: kioskReq,
@@ -979,7 +1138,7 @@
         earlyNo: () => countdownBack(5),
         close: () => startKiosk()
       });
-      countdownBack(ask && (ask.early || ask.ot || ask.brk) ? 20 : 5);
+      countdownBack(ask && (ask.early || ask.ot || ask.brk) ? 20 : r.type === '出勤' ? 10 : 5);
     } catch (e) {
       msg('kPunchMsg', e.message, 'ng');
     } finally {

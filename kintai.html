@@ -123,6 +123,34 @@
   .mkRow { border-top: 1px dashed var(--line); padding: 9px 0; font-size: 15px; line-height: 1.6; }
   .mkRow span { display: block; font-size: 12px; font-weight: 700; color: var(--sub); }
   @media (prefers-reduced-motion: reduce) { .mkBox.shake { animation: none; } }
+  /* v4.0：予定タブ */
+  .hasNav { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); z-index: 5;
+    display: flex; justify-content: center; padding-bottom: env(safe-area-inset-bottom); }
+  .nav button { flex: 1; max-width: 260px; border: none; border-top: 4px solid transparent; background: none; padding: 13px 0 15px;
+    font-size: 17px; font-weight: 700; font-family: inherit; color: var(--sub); }
+  .nav button.on { color: var(--navy); border-top-color: var(--orange); }
+  .nav .n { display: inline-block; min-width: 22px; padding: 1px 6px; margin-left: 6px; border-radius: 11px; background: var(--out); color: #fff; font-size: 13px; }
+  .yt { display: flex; align-items: flex-start; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  .yt:last-child { border-bottom: none; }
+  .yt .ck { flex: 0 0 34px; height: 34px; border-radius: 50%; border: 2px solid #9AA1AD; background: #fff; font-size: 18px; font-weight: 700;
+    color: #fff; font-family: inherit; padding: 0; }
+  .yt.fin .ck { background: var(--in); border-color: var(--in); }
+  .yt .bd { flex: 1; min-width: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+  .yt .bd .w { display: block; font-size: 13px; color: var(--sub); }
+  .yt.fin .bd { color: var(--sub); text-decoration: line-through; }
+  .yt .co { display: inline-block; background: var(--navy); color: #fff; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 7px; margin-right: 6px; }
+  .yt .rm { flex: 0 0 auto; border: none; background: none; color: #6B7280; font-size: 13px; text-decoration: underline; padding: 8px 2px; font-family: inherit; }
+  .yt.busy { opacity: .4; }
+  .ytHead { font-size: 13px; font-weight: 700; color: var(--sub); margin: 14px 0 0; }
+  .ytHead.late { color: var(--out); }
+  .ytHead:first-child { margin-top: 0; }
+  .when { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+  .when button { border: 2px solid #CBD2DC; background: #fff; border-radius: 10px; padding: 11px 0; font-size: 14px; font-weight: 700; font-family: inherit; color: var(--text); }
+  .when button.on { border-color: var(--navy); background: var(--navy); color: #fff; }
+  .ytMini { text-align: left; }
+  .ytMini .yt { padding: 7px 0; }
+  .ytMore { display: block; width: 100%; border: none; background: none; color: var(--navy); font-weight: 700; font-size: 14px; padding: 8px 0 0; font-family: inherit; text-align: right; }
   .rq .wd { font-size: 12px; color: #7A8291; background: none; border: none; text-decoration: underline; font-family: inherit; padding: 4px 0; }
   /* 共用端末 */
   .tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
@@ -206,6 +234,11 @@
       <div class="small" id="gpsInfo" style="margin-top:8px"></div>
     </div>
 
+    <div class="card hidden" id="ytToday">
+      <h2>今日の予定</h2>
+      <div class="ytMini" id="ytTodayList"></div>
+    </div>
+
     <div class="card hidden" id="mkCard">
       <h2>今日の安全おみくじ</h2>
       <div id="mkWait">
@@ -266,6 +299,28 @@
     </div>
   </section>
 
+  <!-- ===== 個人スマホ：予定・やること（v4.0） ===== -->
+  <section id="vYotei" class="hidden">
+    <div class="card">
+      <h2>予定・やることを足す</h2>
+      <input id="ytText" type="text" maxlength="100" placeholder="何を（例：道具の点検）" aria-label="内容" autocomplete="off">
+      <div class="when" id="ytWhen">
+        <button data-w="today" class="on">今日</button><button data-w="tomorrow">明日</button>
+        <button data-w="pick">日を選ぶ</button><button data-w="none">決めない</button>
+      </div>
+      <div class="hidden" id="ytDateBox"><label for="ytDate">日付</label><input id="ytDate" type="date"></div>
+      <div id="ytTimeBox"><label for="ytTime">時刻（なくてもOK）</label><input id="ytTime" type="time"></div>
+      <div class="hidden" id="ytToBox"><label for="ytTo">だれに（管理者だけに出ます）</label><select id="ytTo"></select></div>
+      <button class="btn b-main" id="ytAdd">足す</button>
+      <div class="msg" id="ytMsg"></div>
+    </div>
+    <div class="card">
+      <h2>予定・やること</h2>
+      <div id="ytList"><div class="muted">読み込み中…</div></div>
+      <div class="small" style="margin-top:12px">ここに書いたことは会社のシートに保存されます。ほかの社員のアプリには出ません。</div>
+    </div>
+  </section>
+
   <!-- ===== 共用端末：名前を選ぶ ===== -->
   <section id="vKPick" class="hidden">
     <div class="card">
@@ -303,6 +358,7 @@
       </div>
       <div class="small breakNote hidden" style="margin-top:10px">☕ 休憩の打刻は不要です</div>
       <div class="msg" id="kPunchMsg"></div>
+      <div class="ytMini hidden" id="kYotei" style="margin-top:14px"></div>
       <button class="btn b-sub" id="kPunchBack">← やめる</button>
     </div>
   </section>
@@ -318,8 +374,12 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v3.9（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v4.0（越前警備・大協建設・冠光・シゼント）</p>
 </div>
+<nav class="nav hidden" id="nav">
+  <button data-nav="vMain" class="on">🕒 打刻</button>
+  <button data-nav="vYotei">📅 予定<span class="n hidden" id="navN"></span></button>
+</nav>
 
 <script>
 (function () {
@@ -350,9 +410,10 @@
   let kiosk = { company: null, emp: null, pin: '', timer: null };
 
   // ---------- 画面切替 ----------
-  const views = ['vSetup', 'vLogin', 'vMain', 'vKPick', 'vKPin', 'vKPunch', 'vKDone'];
+  const views = ['vSetup', 'vLogin', 'vMain', 'vYotei', 'vKPick', 'vKPin', 'vKPunch', 'vKDone'];
   function show(id) {
     views.forEach((v) => $(v).classList.toggle('hidden', v !== id));
+    paintNav(id);   // v4.0
     window.scrollTo(0, 0);
   }
   function msg(id, text, type) {
@@ -704,6 +765,65 @@
     '焦りを感じたら、手を止めて深呼吸。',
     '「いつもと違う」に気づいたら、声に出そう。'
   ];
+  // v4.0：職種ごとのひとこと（社員マスタの「職種」。空欄の人は共通だけ）
+  var JOB_SAFETY = {
+    '警備員': [
+      '立ち位置よし、逃げ場よし。合図の前に確かめよう。',
+      '車が止まったのを見届けてから、次の合図を。',
+      '車に背中を向けない。立つ向きをもう一度。',
+      '歩行者と自転車を先に。見落としはないかな。',
+      '無線は短く、はっきり。復唱まででワンセット。',
+      '下がるときは、まず後ろを見てから。',
+      '運転手さんから見えているかな。見える場所に立とう。',
+      '誘導灯の電池、始まる前にひと目チェック。',
+      '迷ったら、まず車を止める。あわてて流さない。',
+      '重機の動く範囲に入らない。作業の人と目を合わせて。',
+      '交代のときは、いまの状況を言葉で引き継ごう。',
+      '反射ベストの汚れとずれ、鏡で確認。'
+    ],
+    '作業員': [
+      '重機に近づく前に、運転手さんと目を合わせよう。',
+      '吊り荷の下には入らない。回り道が近道。',
+      '掘った所のふちに立たない。崩れは急にくる。',
+      '工具は使う前にひと目。傷んだものは使わない。',
+      '高い所では、まずフックをかけてから。',
+      '足場と通路に物を置かない。つまずきは大けがのもと。',
+      '電線と埋設物、始める前に場所を確かめよう。',
+      '重機から離れるときは、バケットを下ろしてエンジンを切る。',
+      '脚立の天板には乗らない。あと一段は、高い脚立で。',
+      '切る・削るときは、保護メガネを忘れずに。',
+      '朝の打ち合わせで決めたこと、もう一度思い出そう。',
+      '手袋を巻き込まれないか、回る機械の前で確認。'
+    ],
+    '監督': [
+      '今日のいちばん危ない作業はどれ？朝に一つ、口に出そう。',
+      '予定が変わったら、全員に伝わったか確かめよう。',
+      '急がせる一言の前に、段取りを見直そう。',
+      '「大丈夫か」より「どこが危ない？」と聞いてみよう。',
+      '初めて来た人に、危ない場所を先に伝えよう。',
+      '現場をひと回り。気になった所は、その場で直す。',
+      '天気と風を見て、やめる判断は早めに。',
+      '作業員さんの顔色を見よう。疲れは顔に出る。',
+      '重機と人の通り道、分かれているかな。',
+      '良い動きを見つけたら、その場でほめよう。',
+      '警備員さんにも、今日の車の出入りを伝えよう。',
+      '自分の安全も忘れずに。電話しながら歩かない。'
+    ],
+    '事務員': [
+      '送る前に、宛先と添付をもう一度。',
+      '数字は、声に出して読むと間違いに気づく。',
+      '確認のひと呼吸が、やり直しの1時間を救う。',
+      '1時間に一度は立ち上がって、肩をほぐそう。',
+      '床のコードに足をかけないように。',
+      '高い棚の物は、いすでなく踏み台で。',
+      '遠くを20秒見て、目を休ませよう。',
+      '急ぎの頼まれごとは、期限を聞いてメモしよう。',
+      '個人情報の書類、机に出しっぱなしにしない。',
+      '段ボールは、ひざを曲げて持ち上げよう。',
+      '席を立つときは、画面にロックを。',
+      'いつもと違う振込先の連絡は、電話で確かめよう。'
+    ]
+  };
   var ACTIONS = [
     '最初に会った人に、自分から挨拶する',
     '作業の前に深呼吸を3回',
@@ -748,12 +868,14 @@
   }
   function pick(list, rng) { return list[Math.floor(rng() * list.length)]; }
   function mkToday() { return deviceTime().slice(0, 10); }
-  function mkHtml(emp) {
+  function mkHtml(emp, job) {
     const rng = makeRng(hashStr([emp.name, emp.id, emp.company, mkToday(), 'omikuji'].join('|')));
     let x = rng() * FORTUNES.reduce((a, f) => a + f.w, 0);
     let f = FORTUNES[FORTUNES.length - 1];
     for (const c of FORTUNES) { if (x < c.w) { f = c; break; } x -= c.w; }
-    const safety = pick(SAFETY, rng), action = pick(ACTIONS, rng), item = pick(ITEMS, rng);
+    // 職種の言葉を6割、共通の言葉を4割で混ぜる。空欄の人は共通だけ
+    const own = JOB_SAFETY[job];
+    const safety = pick(own && rng() < 0.6 ? own : SAFETY, rng), action = pick(ACTIONS, rng), item = pick(ITEMS, rng);
     return `<div class="mkRank">${esc(f.rank)}</div><div class="mkSub">${esc(f.sub)}</div>` +
       `<div class="mkRow"><span>今日の安全ひとこと</span>${esc(safety)}</div>` +
       `<div class="mkRow"><span>ラッキー行動</span>${esc(action)}</div>` +
@@ -768,7 +890,7 @@
       const done = mkDrawn === mkToday() + '|' + u.id;
       $('mkWait').classList.toggle('hidden', done);
       $('mkResult').classList.toggle('hidden', !done);
-      $('mkResult').innerHTML = done ? mkHtml(u) : '';
+      $('mkResult').innerHTML = done ? mkHtml(u, ls.get('kintai_mikuji_job') || '') : '';
     } catch (e) { $('mkCard').classList.add('hidden'); }
   }
   $('mkBtn').addEventListener('click', () => {
@@ -781,6 +903,7 @@
       if (!u) return;
       mkDrawn = mkToday() + '|' + u.id;
       ls.set('kintai_mikuji', mkDrawn);
+      ls.set('kintai_mikuji_job', myJob());   // 引いたあとに職種が変わっても、その日の結果は変えない
       renderMikuji(true);
     }, 950);
   });
@@ -789,7 +912,155 @@
     const el = $('kMikuji');
     el.classList.add('hidden'); el.innerHTML = '';
     if (!show) return;
-    try { el.innerHTML = '<h2>今日の安全おみくじ</h2>' + mkHtml(kiosk.emp); el.classList.remove('hidden'); } catch (e) { el.innerHTML = ''; }
+    try { el.innerHTML = '<h2>今日の安全おみくじ</h2>' + mkHtml(kiosk.emp, kiosk.job || ''); el.classList.remove('hidden'); } catch (e) { el.innerHTML = ''; }
+  }
+
+  // =====================================================
+  //  v4.0：予定・やること（打刻とは別に読み込む。ここで失敗しても打刻には影響させない）
+  // =====================================================
+  // サーバー側に「予定.gs」が入っていなければタブを出さない
+  let yt = null, ytAt = 0, ytSeq = 0, ytWhen = 'today', ytSaving = null;
+  function myJob() { const u = getUser(); try { const j = JSON.parse(ls.get('kintai_job')); return u && j && j.id === u.id ? j.job : ''; } catch (e) { return ''; } }
+  function ytDay(n) {
+    const d = new Date(); d.setDate(d.getDate() + n);
+    const p = (x) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }
+  const isPersonalView = (id) => id === 'vMain' || id === 'vYotei';
+  function paintNav(id) {
+    const on = !!yt && isPersonalView(id);
+    $('nav').classList.toggle('hidden', !on);
+    document.querySelector('.app').classList.toggle('hasNav', on);
+    document.querySelectorAll('[data-nav]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-nav') === id));
+  }
+  function nowView() { return views.find((v) => !$(v).classList.contains('hidden')); }
+  function ytReset() { yt = null; ytAt = 0; ytSeq++; ytSaving = null; $('ytToday').classList.add('hidden'); $('ytText').value = ''; $('ytTime').value = ''; msg('ytMsg', ''); setWhen('today'); }
+  const ytSort = (a, b) => (a.date || '9').localeCompare(b.date || '9') || (a.time || '99').localeCompare(b.time || '99');
+  // 今日の分＝今日の予定と、日が過ぎて終わっていないもの
+  function ytTodayOf(items) { const t = ytDay(0); return items.filter((q) => q.forMe && !q.done && q.date && (q.co ? q.date === t : q.date <= t)).sort(ytSort); }
+  function ytLabel(q, short) {
+    const t = ytDay(0);
+    const d = !q.date ? '' : q.date === t ? '今日' : q.date === ytDay(1) ? '明日'
+      : `${+q.date.slice(5, 7)}/${+q.date.slice(8)}（${'日月火水木金土'[new Date(q.date + 'T00:00').getDay()]}）`;
+    const time = q.time ? q.time.replace(/^0/, '') : '';
+    return [short && q.date === t ? '' : d + (!q.co && !q.done && q.date && q.date < t ? ' 過ぎています' : ''), time].filter(Boolean).join(' ');
+  }
+  function ytRow(q, mini) {
+    const w = ytLabel(q, mini);
+    return `<div class="yt ${q.done ? 'fin' : ''}" data-yid="${esc(q.id)}">` +
+      (q.co || mini ? '' : `<button class="ck" data-ck aria-label="${q.done ? '終わっていないに戻す' : '終わった'}">✓</button>`) +
+      `<div class="bd">${q.co ? `<span class="co">会社から${yt && yt.admin && !mini ? ' → ' + esc(q.to) : ''}</span>` : ''}${esc(q.text)}${w ? `<span class="w">${esc(w)}</span>` : ''}</div>` +
+      (q.del && !mini ? '<button class="rm" data-rm>消す</button>' : '') + '</div>';
+  }
+  function ytMini(items, link) {
+    const list = ytTodayOf(items);
+    return list.slice(0, 2).map((q) => ytRow(q, true)).join('') +
+      (list.length > 2 ? (link ? `<button class="ytMore" data-more>ほか${list.length - 2}件を見る →</button>` : `<div class="small">ほか${list.length - 2}件</div>`) : '');
+  }
+  function renderYotei() {
+    if (!yt) return;
+    const today = ytTodayOf(yt.items), t = ytDay(0);
+    $('ytToday').classList.toggle('hidden', !today.length);
+    $('ytTodayList').innerHTML = ytMini(yt.items, true);
+    $('navN').classList.toggle('hidden', !today.length);
+    $('navN').textContent = today.length;
+    const open = yt.items.filter((q) => !q.done && !(q.co && q.date < t)).sort(ytSort);
+    const groups = [
+      ['日が過ぎています', open.filter((q) => q.date && q.date < t), 'late'],
+      ['今日', open.filter((q) => q.date === t)],
+      ['これから', open.filter((q) => q.date > t)],
+      ['日にちを決めていない', open.filter((q) => !q.date)],
+      ['終わった（1週間で消えます）', yt.items.filter((q) => q.done).sort((a, b) => b.done.localeCompare(a.done))]
+    ].filter((g) => g[1].length);
+    $('ytList').innerHTML = groups.length
+      ? groups.map((g) => `<div class="ytHead ${g[2] || ''}">${g[0]}</div>` + g[1].map((q) => ytRow(q)).join('')).join('')
+      : '<div class="muted">まだ予定はありません</div>';
+    $('ytToBox').classList.toggle('hidden', !yt.admin);
+    if (yt.admin && $('ytTo').options.length !== yt.targets.length + 1) {
+      $('ytTo').innerHTML = '<option value="">自分だけ</option>' + yt.targets.map((x) => `<option>${esc(x)}</option>`).join('');
+    }
+    paintNav(nowView());
+  }
+  async function ytCall(payload) {
+    // 書き込みの前に頼んだ古い一覧が、あとから届いて画面を戻すのを防ぐ
+    const u = getUser(), write = !!payload;
+    if (!u) return null;
+    if (write) ytSeq++;
+    const seq = ytSeq;
+    const r = await apiPost(Object.assign({ action: 'yotei', op: 'list', empId: u.id, pin: u.pin }, payload || {}));
+    const now = getUser();
+    if (!now || now.id !== u.id) return null;   // 待っている間に人が切り替わった
+    if (r.status === 'ok' && r.items) {
+      ls.set('kintai_job', JSON.stringify({ id: u.id, job: r.job || '' }));
+      if (seq === ytSeq) { if (write) ytSeq++; yt = r; ytAt = Date.now(); renderYotei(); }
+    }
+    return r;
+  }
+  function loadYotei() { return ytCall().catch(() => null); }
+
+  function setWhen(w) {
+    ytWhen = w;
+    document.querySelectorAll('[data-w]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-w') === w));
+    $('ytDateBox').classList.toggle('hidden', w !== 'pick');
+    $('ytTimeBox').classList.toggle('hidden', w === 'none');
+  }
+  $('ytWhen').addEventListener('click', (e) => { const b = e.target.closest('[data-w]'); if (b) setWhen(b.getAttribute('data-w')); });
+  $('ytAdd').addEventListener('click', async () => {
+    const text = $('ytText').value.trim(), to = yt && yt.admin ? $('ytTo').value : '';
+    const date = ytWhen === 'today' ? ytDay(0) : ytWhen === 'tomorrow' ? ytDay(1) : ytWhen === 'pick' ? $('ytDate').value : '';
+    const time = ytWhen === 'none' ? '' : $('ytTime').value;
+    if (!text) { msg('ytMsg', '「何を」を入れてください', 'ng'); return; }
+    if (ytWhen === 'pick' && !date) { msg('ytMsg', '日付を選んでください', 'ng'); return; }
+    if (to && !confirm(`「${to}」のアプリに出します。よろしいですか？\n\n${text}`)) return;
+    // 通信に失敗してもう一度押しても、同じ予定が2つにならないように番号を使い回す
+    const key = [text, date, time, to].join('|');
+    if (!ytSaving || ytSaving.key !== key) ytSaving = { key, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 10).padEnd(8, '0') };
+    $('ytAdd').disabled = true;
+    msg('ytMsg', '保存中…', 'loading');
+    try {
+      const r = await ytCall({ op: 'add', id: ytSaving.id, text, date, time, to });
+      if (!r) return;
+      if (r.status !== 'ok') { msg('ytMsg', r.message, 'ng'); return; }
+      ytSaving = null;
+      $('ytText').value = ''; $('ytTime').value = ''; if (yt.admin) $('ytTo').value = '';
+      msg('ytMsg', to ? `「${to}」に出しました` : '足しました', 'ok');
+    } catch (e) { msg('ytMsg', e.message, 'ng'); } finally { $('ytAdd').disabled = false; }
+  });
+  $('ytList').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-yid]'), ck = e.target.closest('[data-ck]'), rm = e.target.closest('[data-rm]');
+    if (!row || (!ck && !rm) || row.classList.contains('busy')) return;
+    const id = row.getAttribute('data-yid'), q = yt.items.find((x) => x.id === id);
+    if (!q || (rm && !confirm(`${q.co ? '届いている人のアプリからも' : ''}消しますか？\n\n${q.text}`))) return;
+    row.classList.add('busy');
+    try {
+      const r = await ytCall(rm ? { op: 'del', id } : { op: 'done', id, done: !q.done });
+      if (r && r.status !== 'ok') { msg('ytMsg', r.message, 'ng'); row.classList.remove('busy'); }
+      else { msg('ytMsg', ''); renderYotei(); }
+    } catch (err) { msg('ytMsg', err.message, 'ng'); row.classList.remove('busy'); }
+  });
+  $('ytTodayList').addEventListener('click', (e) => { if (e.target.closest('[data-more]')) show('vYotei'); });
+  $('nav').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-nav]');
+    if (!b) return;
+    show(b.getAttribute('data-nav'));
+    renderYotei();
+    if (Date.now() - ytAt > 60000) loadYotei();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && isPersonalView(nowView()) && Date.now() - ytAt > 300000) { renderYotei(); loadYotei(); }
+  });
+
+  // 共用端末：PINのあとに、今日の分だけ見せる（登録は自分のスマホで）
+  async function kioskYotei() {
+    const emp = kiosk.emp;
+    $('kYotei').classList.add('hidden'); $('kYotei').innerHTML = '';
+    try {
+      const r = await apiPost({ action: 'yotei', op: 'list', empId: emp.id, pin: kiosk.pin });
+      if (kiosk.emp !== emp || r.status !== 'ok' || !r.items) return;
+      kiosk.job = r.job || '';
+      const h = ytMini(r.items, false);
+      if (h) { $('kYotei').innerHTML = '<h2>今日の予定</h2>' + h; $('kYotei').classList.remove('hidden'); }
+    } catch (e) { /* 予定が読めなくても打刻はできる */ }
   }
 
   // =====================================================
@@ -825,6 +1096,7 @@
   function getUser() { try { return JSON.parse(ls.get(LS.user)); } catch (e) { return null; } }
 
   async function startLogin() {
+    ytReset();
     show('vLogin');
     $('whoBox').textContent = '';
     msg('loginMsg', '名簿を読み込み中…', 'loading');
@@ -863,8 +1135,10 @@
   // ---------- 個人：メイン ----------
   async function startMain() {
     const u = getUser();
+    ytReset();
     show('vMain');
     renderMikuji(false);
+    loadYotei();   // v4.0
     $('whoBox').innerHTML = `${esc(u.company)}<br><b>${esc(u.name)}</b> さん`;
     measureGPS();
     await refreshStatus();
@@ -1009,6 +1283,7 @@
 
   $('refreshBtn').addEventListener('click', async () => {
     msg('mainMsg', '更新中…', 'loading');
+    loadYotei();
     await refreshStatus();
     msg('mainMsg', '');
   });
@@ -1030,7 +1305,8 @@
   // =====================================================
   async function startKiosk(force) {
     clearIdle();
-    kiosk.emp = null; kiosk.pin = '';
+    kiosk.emp = null; kiosk.pin = ''; kiosk.job = '';
+    $('kYotei').classList.add('hidden'); $('kYotei').innerHTML = '';
     show('vKPick');
     $('whoBox').textContent = '共用端末';
     msg('kPickMsg', '名簿を読み込み中…', 'loading');
@@ -1103,6 +1379,7 @@
       paintButtons('[data-ktype]', 'data-ktype', r.state);
       msg('kPunchMsg', '');
       show('vKPunch'); armIdle();
+      kioskYotei();   // v4.0
     } catch (e) { msg('kPinMsg', e.message, 'ng'); kiosk.pin = ''; drawDots(); }
   }
 

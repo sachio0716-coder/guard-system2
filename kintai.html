@@ -253,6 +253,13 @@
       <div id="todayList"><div class="muted">まだ打刻がありません</div></div>
     </div>
 
+    <!-- v4.2：監督が班の人の残業に工事コードを入れる -->
+    <div class="card ldCard hidden" id="kojiCard">
+      <b>🏗 残業の工事コード</b><span class="small" id="kojiCount"></span>
+      <div class="small">その人の残業に、工事コードを入れてください</div>
+      <div id="kojiList"></div>
+      <div class="msg" id="kojiMsg"></div>
+    </div>
     <div class="card ldCard hidden" id="leadCard">
       <h2>✅ 承認待ち（班のメンバー）<span id="leadCount"></span></h2>
       <div id="leadList"></div>
@@ -374,7 +381,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v4.1（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v4.2（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 <nav class="nav hidden" id="nav">
   <button data-nav="vMain" class="on">🕒 打刻</button>
@@ -584,6 +591,16 @@
   function reasonSel(reasons) {
     return `<select class="rs"><option value="">理由を選んでください</option>${reasons.map((x) => `<option>${esc(x)}</option>`).join('')}</select>`;
   }
+  // v4.2：工事コードの欄（must＝監督／no＝監督以外／opt＝まだ分からない・共用端末）
+  function paintKc(el, mode) {
+    const kl = el.querySelector('.kl'), kc = el.querySelector('.kc');
+    if (!kl) return;
+    kl.innerHTML = { must: '工事コード（社内のコード）<br>書類残業で決まった工事がないときは空欄でOK',
+      no: '工事コードは監督が入れます。このまま申請してください',
+      opt: '工事コード（監督の方だけ）<br>ほかの方は空欄のまま申請してください' }[mode];
+    kc.classList.toggle('hidden', mode === 'no');
+    if (mode === 'no') kc.value = '';
+  }
   function renderAsk(el, ask, h) {
     if (!ask || !(ask.early || ask.ot || ask.brk)) { el.classList.add('hidden'); el.innerHTML = ''; return; }
     const reasons = ask.reasons && ask.reasons.length ? ask.reasons : REASONS_DEF;
@@ -601,7 +618,7 @@
         (q ? `<div class="res">${esc(st(q))}</div>` :
         `<div class="row2 btns"><button class="mb y" data-a="yes">はい、残業</button><button class="mb" data-a="no">いいえ</button></div>
          <div class="more hidden">${reasonSel(reasons)}
-           <div class="small" style="margin-top:6px">工事コード（社内のコード）<br>書類残業で決まった工事がないときは空欄でOK</div>
+           <div class="small kl" style="margin-top:6px"></div>
            <input type="text" class="kc" maxlength="20" autocomplete="off" autocapitalize="off" placeholder="工事コードを入力">
            <button class="mb y wide" data-a="send">残業を申請する</button></div>
          <div class="res"></div>`) + `</div>`;
@@ -618,6 +635,7 @@
     }
     html += `<a href="#" class="close" data-a="close">閉じる</a>`;
     el.innerHTML = html;
+    paintKc(el, h.koji ? h.koji() : 'opt');   // v4.2
     el.classList.remove('hidden');
     el.oninput = () => { if (h.touch) h.touch(); };   // v4.1：入力中に最初の画面へ戻らないように
     el.onclick = async (e) => {
@@ -656,7 +674,7 @@
           // v4.1：残業は工事コードも送る（サーバーは変えず、理由のうしろに付ける）
           if (g === 'ot') {
             const kc = more.querySelector('.kc').value.normalize('NFKC').replace(/[‐‑–—−]/g, '-').trim();
-            if (!kc && r !== '書類残業') { say('工事コードを入れてください', true); return; }
+            if (!kc && h.koji && h.koji() === 'must' && r !== '書類残業') { say('工事コードを入れてください', true); return; }
             if (/\s/.test(kc)) { say('工事コードは、空白を入れずに1つだけ入れてください', true); return; }
             if (kc) reason += ' 工事コード:' + kc;
           }
@@ -686,6 +704,42 @@
       `<div class="small">${esc(q.text)}${q.reason ? '　理由：' + esc(q.reason) : ''}</div>` +
       (q.canWithdraw ? `<button class="wd" data-wd="${esc(q.id)}">取り下げる</button>` : '') + `</div>`).join('');
   }
+  // v4.2：監督が班の人の残業に工事コードを入れる（サーバーが古いうちは何も出さない）
+  let koji = null, kojiSeq = 0;   // { who, leader, items }
+  const kojiMode = () => { const u = getUser(); return koji && u && koji.who === u.id ? (koji.leader ? 'must' : 'no') : 'opt'; };
+  async function kojiCall(x) {
+    const u = getUser(), seq = ++kojiSeq;
+    const r = await apiPost(Object.assign({ action: 'koji', empId: u.id, pin: u.pin }, x));
+    if (r.status === 'ok' && seq === kojiSeq && (getUser() || {}).id === u.id) { koji = { who: u.id, leader: !!r.leader, items: r.items || [] }; renderKoji(x.reqId); paintKc($('askBox'), kojiMode()); }
+    return r;
+  }
+  function renderKoji(saved) {
+    const list = kojiMode() === 'must' ? koji.items : [];
+    $('kojiCard').classList.toggle('hidden', !list.length);
+    const old = {};   // 打っている途中のコードは消さない
+    $('kojiList').querySelectorAll('[data-kj]').forEach((i) => { if (i.dataset.kj !== saved && i.value !== i.defaultValue) old[i.dataset.kj] = i.value; });
+    const wait = list.filter((q) => !q.code).length;
+    $('kojiCount').textContent = wait ? `　未入力 ${wait}件` : '　（全部入力ずみ）';
+    $('kojiList').innerHTML = list.map((q) =>
+      `<div class="ld"><div class="nm">${esc(q.name)}さん　${esc(q.label)}　${q.code ? '✅' : '未入力'}</div>` +
+      `<div class="small">${esc(q.out)}に退勤　${esc(q.reason)}</div>` +
+      `<div class="bt"><input type="text" data-kj="${esc(q.id)}" value="${esc(q.code)}" maxlength="20" autocomplete="off" autocapitalize="off" placeholder="工事コード" style="flex:2;min-width:0;margin:0">` +
+      `<button data-ks="${esc(q.id)}">${q.code ? '直す' : '保存'}</button></div></div>`).join('');
+    $('kojiList').querySelectorAll('[data-kj]').forEach((i) => { if (i.dataset.kj in old) i.value = old[i.dataset.kj]; });
+  }
+  $('kojiList').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-ks]');
+    if (!b) return;
+    const id = b.dataset.ks, code = b.parentNode.querySelector('input').value.normalize('NFKC').replace(/[‐‑–—−]/g, '-').trim();
+    if (!code) { msg('kojiMsg', '工事コードを入れてください', 'ng'); return; }
+    if (/\s/.test(code)) { msg('kojiMsg', '工事コードは、空白を入れずに1つだけ入れてください', 'ng'); return; }
+    b.disabled = true; msg('kojiMsg', '保存中…', 'loading');
+    try {
+      const r = await kojiCall({ op: 'set', reqId: id, code });
+      msg('kojiMsg', r.message, r.status === 'ok' ? 'ok' : 'ng');
+    } catch (err) { msg('kojiMsg', err.message, 'ng'); }
+    b.disabled = false;
+  });
   // v3.8：現場責任者の承認待ち
   function renderLead(list) {
     $('leadCard').classList.toggle('hidden', !list || !list.length);
@@ -702,6 +756,8 @@
     const b = e.target.closest('[data-ld]');
     if (!b) return;
     const ok = b.getAttribute('data-ok') === '1';
+    const kq = ok && kojiMode() === 'must' && koji.items.filter((q) => q.id === b.getAttribute('data-ld'))[0];
+    if (kq && !kq.code && kq.reason !== '書類残業') { msg('kojiMsg', '先に' + kq.name + 'さんの工事コードを入れてください', 'ng'); $('kojiCard').scrollIntoView(); return; }
     if (!ok && !confirm('「認めない」にしますか？\n（本当に仕事をしていた時間は、払わないといけません）')) return;
     const u = getUser();
     b.disabled = true;
@@ -1147,6 +1203,7 @@
   // ---------- 個人：メイン ----------
   async function startMain() {
     const u = getUser();
+    koji = null; kojiSeq++; renderKoji(); msg('kojiMsg', '');   // v4.2
     ytReset();
     show('vMain');
     renderMikuji(false);
@@ -1168,6 +1225,7 @@
     try {
       const r = await apiPost({ action: 'status', empId: u.id, pin: u.pin });
       if (seq !== statusSeq) return;
+      if (r.status === 'ok') kojiCall({ op: 'list' }).catch(() => null);   // v4.2：裏で読む
       if (r.status !== 'ok') {
         msg('mainMsg', r.message, 'ng');
         if (/PIN|見つかりません/.test(r.message)) { ls.del(LS.user); setTimeout(startLogin, 1500); }
@@ -1207,6 +1265,7 @@
     const typing = ask && $('askBox').dataset.who === askWho && !$('askBox').classList.contains('hidden') && $('askBox').querySelector('.more:not(.hidden)');
     $('askBox').dataset.who = askWho;
     if (!typing) renderAsk($('askBox'), ask, {
+      koji: kojiMode,
       send: personalReq,
       done: (res, g) => { if (g === 'early') pendingAsk = null; setTimeout(refreshStatus, 1500); },
       earlyNo: () => { pendingAsk = null; },

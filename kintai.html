@@ -374,7 +374,7 @@
     </div>
   </section>
 
-  <p class="center small" style="margin-top:20px">勤怠管理 v4.0（越前警備・大協建設・冠光・シゼント）</p>
+  <p class="center small" style="margin-top:20px">勤怠管理 v4.1（越前警備・大協建設・冠光・シゼント）</p>
 </div>
 <nav class="nav hidden" id="nav">
   <button data-nav="vMain" class="on">🕒 打刻</button>
@@ -600,7 +600,10 @@
       html += `<div class="ask" data-g="ot"><div class="q">🕔 ${esc(ask.label)} は8時間を ${hmTxt(ask.ot.min)} こえています。<br>残業しましたか？</div>` +
         (q ? `<div class="res">${esc(st(q))}</div>` :
         `<div class="row2 btns"><button class="mb y" data-a="yes">はい、残業</button><button class="mb" data-a="no">いいえ</button></div>
-         <div class="more hidden">${reasonSel(reasons)}<button class="mb y wide" data-a="send">残業を申請する</button></div>
+         <div class="more hidden">${reasonSel(reasons)}
+           <div class="small" style="margin-top:6px">工事コード（社内のコード）<br>書類残業で決まった工事がないときは空欄でOK</div>
+           <input type="text" class="kc" maxlength="20" autocomplete="off" autocapitalize="off" placeholder="工事コードを入力">
+           <button class="mb y wide" data-a="send">残業を申請する</button></div>
          <div class="res"></div>`) + `</div>`;
     }
     if (ask.brk) {
@@ -616,6 +619,7 @@
     html += `<a href="#" class="close" data-a="close">閉じる</a>`;
     el.innerHTML = html;
     el.classList.remove('hidden');
+    el.oninput = () => { if (h.touch) h.touch(); };   // v4.1：入力中に最初の画面へ戻らないように
     el.onclick = async (e) => {
       if (h.touch) h.touch();
       const b = e.target.closest('[data-a]');
@@ -648,7 +652,15 @@
         } else {
           const r = more.querySelector('.rs').value;
           if (!r) { say('理由を選んでください', true); return; }
-          payload = { kind: g === 'early' ? '早出' : '残業', date: ask.date, reason: r };
+          let reason = r;
+          // v4.1：残業は工事コードも送る（サーバーは変えず、理由のうしろに付ける）
+          if (g === 'ot') {
+            const kc = more.querySelector('.kc').value.normalize('NFKC').replace(/[‐‑–—−]/g, '-').trim();
+            if (!kc && r !== '書類残業') { say('工事コードを入れてください', true); return; }
+            if (/\s/.test(kc)) { say('工事コードは、空白を入れずに1つだけ入れてください', true); return; }
+            if (kc) reason += ' 工事コード:' + kc;
+          }
+          payload = { kind: g === 'early' ? '早出' : '残業', date: ask.date, reason };
         }
       }
       if (!payload) return;
@@ -1190,7 +1202,11 @@
       done: (res) => { msg('mainMsg', res.message, 'ok'); setTimeout(refreshStatus, 1200); }
     });
     const ask = askOf(r);
-    renderAsk($('askBox'), ask, {
+    // v4.1：申請を入力している途中の画面更新で、入れた内容が消えないようにする
+    const askWho = (getUser() || {}).id + '|' + (ask ? ask.date : '');
+    const typing = ask && $('askBox').dataset.who === askWho && !$('askBox').classList.contains('hidden') && $('askBox').querySelector('.more:not(.hidden)');
+    $('askBox').dataset.who = askWho;
+    if (!typing) renderAsk($('askBox'), ask, {
       send: personalReq,
       done: (res, g) => { if (g === 'early') pendingAsk = null; setTimeout(refreshStatus, 1500); },
       earlyNo: () => { pendingAsk = null; },
